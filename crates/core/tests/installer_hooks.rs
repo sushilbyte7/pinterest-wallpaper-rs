@@ -111,9 +111,10 @@ fn tauri_config_is_per_user_quiet_with_real_pubkey() {
         !pubkey.contains("REPLACE") && pubkey.len() > 100,
         "updater pubkey must be the real minisign pubkey, not a placeholder"
     );
-    // No GitHub repo exists yet (gate): endpoint stays an honest
-    // placeholder and the app reports updates as not configured.
     let endpoint = updater["endpoints"][0].as_str().unwrap();
-    assert!(endpoint.contains("example.invalid"), "{endpoint}");
+    assert_eq!(
+        endpoint,
+        "https://github.com/sushilbyte7/pinterest-wallpaper-rs/releases/latest/download/latest.json"
+    );
     assert!(endpoint.ends_with("/latest.json"));
 }
