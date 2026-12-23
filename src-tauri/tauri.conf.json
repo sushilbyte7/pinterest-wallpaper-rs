@@ -38,7 +38,7 @@
     "copyright": "Created with ❤ by Sushil",
     "shortDescription": "Curated-feed wallpaper changer (changes only at startup)",
     "resources": {
-      "../../config.example.json": "config.example.json"
+      "../config.example.json": "config.example.json"
     }
   },
   "plugins": {
