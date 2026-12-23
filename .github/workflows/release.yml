@@ -40,11 +40,24 @@ jobs:
           cargo fmt --all -- --check
           cargo clippy -p wallpaper-core -p wallpaper-win --all-targets -- -D warnings
           cargo test -p wallpaper-core -p wallpaper-win
+      - name: Cache Tauri CLI
+        id: tauri-cli-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cargo/bin/cargo-tauri.exe
+          key: tauri-cli-2.13.1-windows
       - name: Install Tauri CLI
+        if: steps.tauri-cli-cache.outputs.cache-hit != 'true'
         run: cargo install tauri-cli --locked
-      - name: Link src-tauri next to the app crate
-        shell: cmd
-        run: mklink /J crates\app\src-tauri ..\..\src-tauri
+      - name: Copy src-tauri next to the app crate
+        shell: pwsh
+        run: |
+          Copy-Item -Recurse src-tauri crates/app/src-tauri
+          $conf = Get-Content crates/app/src-tauri/tauri.conf.json -Raw
+          $conf = $conf -replace '"frontendDist": "../ui"', '"frontendDist": "../../ui"'
+          $conf = $conf -replace '"installerHooks": "../installer/hooks.nsh"', '"installerHooks": "../../../installer/hooks.nsh"'
+          Set-Content crates/app/src-tauri/tauri.conf.json $conf
+          Get-Content crates/app/src-tauri/tauri.conf.json
       - name: Build signed NSIS installer
         working-directory: crates/app
         env:
