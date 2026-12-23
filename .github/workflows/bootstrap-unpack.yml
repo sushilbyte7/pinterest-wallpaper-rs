@@ -1,0 +1,19 @@
+name: Bootstrap unpack
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  unpack:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Unpack source zip and commit
+        run: |
+          unzip -o pinterest-wallpaper-rs-source.zip
+          rm pinterest-wallpaper-rs-source.zip .github/workflows/bootstrap-unpack.yml
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "Rust/Tauri v2 wallpaper app (Steps 0-10, local history in bundle)"
+          git push
