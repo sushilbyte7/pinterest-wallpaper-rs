@@ -186,6 +186,7 @@ pub fn task_names() -> [&'static str; 3] {
 mod tests {
     use super::*;
 
+    #[cfg(not(windows))]
     use std::path::Path;
 
     #[test]

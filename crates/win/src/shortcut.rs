@@ -142,7 +142,9 @@ impl ShortcutWriter for ComShortcutWriter {
 
 #[cfg(test)]
 mod tests {
+    #[cfg(not(windows))]
     use super::*;
+    #[cfg(not(windows))]
     use std::path::Path;
 
     #[test]

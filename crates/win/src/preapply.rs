@@ -816,6 +816,7 @@ mod imp {
 
 #[cfg(test)]
 mod tests {
+    #[cfg(not(windows))]
     use super::*;
 
     #[test]

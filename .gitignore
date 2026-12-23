@@ -4,6 +4,7 @@ node_modules/
 dist/
 # Local runtime data / secrets - never commit
 config.json
+!crates/core/tests/fixtures/config.json
 data/
 Favorites/
 *.key
