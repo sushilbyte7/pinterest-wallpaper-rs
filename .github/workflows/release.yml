@@ -71,13 +71,19 @@ jobs:
             --out latest.json
           echo "SETUP=$setup" >> "$GITHUB_ENV"
           echo "SIG=$sig" >> "$GITHUB_ENV"
-      - name: Create draft release with installer + latest.json
+      - name: Publish installer + latest.json to release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         shell: bash
         run: |
-          gh release create "${{ github.ref_name }}" \
-            --draft \
-            --title "Pinterest Wallpaper RS ${{ github.ref_name }}" \
-            --notes "Unsigned installer: SmartScreen will warn once (More info -> Run anyway). In-app updates are minisign-signed. Bring your own feed: see README." \
-            "$SETUP" "$SIG" latest.json
+          if gh release view "${{ github.ref_name }}" >/dev/null 2>&1; then
+            gh release upload "${{ github.ref_name }}" \
+              --clobber \
+              "$SETUP" "$SIG" latest.json
+          else
+            gh release create "${{ github.ref_name }}" \
+              --draft \
+              --title "Pinterest Wallpaper RS ${{ github.ref_name }}" \
+              --notes "Unsigned installer: SmartScreen will warn once (More info -> Run anyway). In-app updates are minisign-signed. Bring your own feed: see README." \
+              "$SETUP" "$SIG" latest.json
+          fi
