@@ -13,9 +13,8 @@
 #   4. Tag v0.1.0. The release is created as a DRAFT for review.
 #
 # Layout note: tauri.conf.json lives in src-tauri/ while the app
-# crate is crates/app (build.rs points tauri-build at the config).
+# crate is src-tauri (standard Tauri layout).
 # The Tauri CLI expects src-tauri/ next to the crate, so CI makes
-# a directory junction crates/app/src-tauri -> ../../src-tauri
 # before building. This junction + resource/hook relative paths
 # are the main unverified bits; first CI run proves them.
 name: Release
@@ -49,17 +48,8 @@ jobs:
       - name: Install Tauri CLI
         if: steps.tauri-cli-cache.outputs.cache-hit != 'true'
         run: cargo install tauri-cli --locked
-      - name: Copy src-tauri next to the app crate
-        shell: pwsh
-        run: |
-          Copy-Item -Recurse src-tauri crates/app/src-tauri
-          $conf = Get-Content crates/app/src-tauri/tauri.conf.json -Raw
-          $conf = $conf -replace '"frontendDist": "../ui"', '"frontendDist": "../../ui"'
-          $conf = $conf -replace '"installerHooks": "../installer/hooks.nsh"', '"installerHooks": "../../../installer/hooks.nsh"'
-          Set-Content crates/app/src-tauri/tauri.conf.json $conf
-          Get-Content crates/app/src-tauri/tauri.conf.json
       - name: Build signed NSIS installer
-        working-directory: crates/app
+        working-directory: .
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_SECRET_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_SECRET_KEY_PASSWORD }}

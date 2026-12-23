@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/core", "crates/win", "crates/app"]
+members = ["crates/core", "crates/win", "src-tauri"]
 # The Tauri app crate needs GTK/WebKit system libraries on Linux and is
 # built on Windows (CI / the user's PC). Default builds therefore cover
 # only the platform-independent core and the Windows crate (which is a

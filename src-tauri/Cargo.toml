@@ -13,8 +13,8 @@ description = "Pinterest Wallpaper - Tauri v2 app (tray + window + CLI modes)"
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
-wallpaper-core = { path = "../core" }
-wallpaper-win = { path = "../win" }
+wallpaper-core = { path = "../crates/core" }
+wallpaper-win = { path = "../crates/win" }
 chrono.workspace = true
 rand.workspace = true
 serde.workspace = true
