@@ -1,0 +1,55 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Pinterest Wallpaper RS",
+  "version": "0.1.0",
+  "identifier": "app.pinterestwallpaper.rs",
+  "build": {
+    "frontendDist": "../ui"
+  },
+  "app": {
+    "withGlobalTauri": true,
+    "windows": [],
+    "security": {
+      "csp": null
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": [
+      "nsis"
+    ],
+    "icon": [
+      "icons/app-icon.ico",
+      "icons/app-icon.png"
+    ],
+    "windows": {
+      "webviewInstallMode": {
+        "type": "downloadBootstrapper"
+      },
+      "nsis": {
+        "installMode": "currentUser",
+        "installerIcon": "icons/app-icon.ico",
+        "uninstallerIcon": "icons/app-icon.ico",
+        "installerHooks": "../installer/hooks.nsh"
+      }
+    },
+    "createUpdaterArtifacts": true,
+    "publisher": "Sushil",
+    "copyright": "Created with ❤ by Sushil",
+    "shortDescription": "Curated-feed wallpaper changer (changes only at startup)",
+    "resources": {
+      "../../config.example.json": "config.example.json"
+    }
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDE2OERCNjE4M0NFNkRBRTEKUldUaDJ1WThHTGFORmhFVjluTHdkalRtTXFrY0Vta0JRTmphYzBLL1pnNzBoOW9OSlJWRzNHeFMK",
+      "endpoints": [
+        "https://example.invalid/pinterest-wallpaper-rs/latest.json"
+      ],
+      "windows": {
+        "installMode": "quiet"
+      }
+    }
+  }
+}

@@ -1,0 +1,27 @@
+[
+  {
+    "id": "wp-example-00",
+    "category": "anime",
+    "tags": [
+      "day"
+    ],
+    "pin_url": "https://example.invalid/pin/0",
+    "verdict": "like",
+    "ts": "2026-12-23T08:05:00+05:30",
+    "_qid": "0123456789abcdef0123456789abcdef",
+    "_attempts": 1,
+    "_next_try_at": 1766500000.0
+  },
+  {
+    "type": "keywords",
+    "keywords": [
+      "anime",
+      "cars"
+    ],
+    "ts": "2026-12-23T08:06:00+05:30",
+    "_qid": "fedcba9876543210fedcba9876543210",
+    "_attempts": 0,
+    "_next_try_at": 0,
+    "local_only": true
+  }
+]

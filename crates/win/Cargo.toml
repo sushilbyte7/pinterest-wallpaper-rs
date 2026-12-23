@@ -1,0 +1,26 @@
+[package]
+name = "wallpaper-win"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Windows integration for Pinterest Wallpaper (stub off Windows)"
+
+[dependencies]
+wallpaper-core = { path = "../core" }
+
+[target.'cfg(windows)'.dependencies]
+# Same major version Tauri already pulls in, so the lockfile keeps one
+# `windows` crate. Features are the minimum for Step 4 FFI; Steps 7/8
+# add Task Scheduler / registry / session features.
+windows = { version = "0.62", features = [
+    "Win32_Foundation",
+    "Win32_Security",
+    "Win32_Security_Authorization",
+    "Win32_System_Com",
+    "Win32_System_Registry",
+    "Win32_System_RemoteDesktop",
+    "Win32_System_Threading",
+    "Win32_System_Console",
+    "Win32_UI_Shell",
+    "Win32_UI_WindowsAndMessaging",
+] }

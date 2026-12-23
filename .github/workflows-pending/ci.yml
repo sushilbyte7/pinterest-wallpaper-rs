@@ -1,0 +1,29 @@
+# Prepared Steps 0/10 - NOT yet verified (no GitHub repo exists yet).
+name: CI
+on: [push, pull_request]
+jobs:
+  test-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Restore binary assets (icon/fonts from base64)
+        run: python3 scripts/restore-binary-assets.py || python scripts/restore-binary-assets.py
+      - uses: dtolnay/rust-toolchain@stable
+        with: { components: "rustfmt, clippy" }
+      - run: cargo fmt --all -- --check
+      - run: cargo clippy -p wallpaper-core -p wallpaper-win --all-targets -- -D warnings
+      - run: cargo test -p wallpaper-core -p wallpaper-win
+      - run: cargo check -p pinterest-wallpaper-rs
+  test-linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Restore binary assets (icon/fonts from base64)
+        run: python3 scripts/restore-binary-assets.py || python scripts/restore-binary-assets.py
+      - name: Privacy gate
+        run: bash scripts/privacy-grep.sh
+      - uses: dtolnay/rust-toolchain@stable
+        with: { components: "rustfmt, clippy" }
+      - run: cargo fmt --all -- --check
+      - run: cargo clippy -p wallpaper-core -p wallpaper-win --all-targets -- -D warnings
+      - run: cargo test -p wallpaper-core -p wallpaper-win

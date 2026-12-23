@@ -1,0 +1,25 @@
+[workspace]
+resolver = "2"
+members = ["crates/core", "crates/win", "crates/app"]
+# The Tauri app crate needs GTK/WebKit system libraries on Linux and is
+# built on Windows (CI / the user's PC). Default builds therefore cover
+# only the platform-independent core and the Windows crate (which is a
+# compiling stub off Windows), so `cargo test` works on Linux.
+default-members = ["crates/core", "crates/win"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+
+[workspace.dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+tempfile = "3"
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+rand = "0.8"
+sha2 = "0.10"
+url = "2"
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp", "gif", "bmp"] }
+reqwest = { version = "0.12", default-features = false, features = ["blocking", "rustls-tls"] }

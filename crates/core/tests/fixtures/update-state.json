@@ -1,0 +1,10 @@
+{
+  "last_check": 1766500000.0,
+  "snoozed_version": "1.1.0",
+  "available": {
+    "version": "1.2.0",
+    "zip_url": "https://example.invalid/app.zip",
+    "sha256_url": "https://example.invalid/app.zip.sha256",
+    "notes": "Example notes"
+  }
+}

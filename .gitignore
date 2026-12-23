@@ -1,0 +1,13 @@
+/target
+**/gen/
+node_modules/
+dist/
+# Local runtime data / secrets - never commit
+config.json
+data/
+Favorites/
+*.key
+updater.key
+pinterest-wallpaper-rs-keys/
+*.pem
+.env

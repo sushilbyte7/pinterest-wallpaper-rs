@@ -1,0 +1,25 @@
+[package]
+name = "pinterest-wallpaper-rs"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Pinterest Wallpaper - Tauri v2 app (tray + window + CLI modes)"
+
+# NOTE: excluded from workspace default-members. Building this crate on
+# Linux needs GTK/WebKitGTK system libraries; the supported build route
+# is Windows (GitHub Actions windows-latest or the user's PC). See README.
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+wallpaper-core = { path = "../core" }
+wallpaper-win = { path = "../win" }
+chrono.workspace = true
+rand.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tauri = { version = "2", features = ["tray-icon", "image-png"] }
+tauri-plugin-single-instance = "2"
+tauri-plugin-notification = "2"
+tauri-plugin-updater = "2"

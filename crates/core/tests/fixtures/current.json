@@ -1,0 +1,14 @@
+{
+  "file": "aaaaaaaaaaaaaaaa.jpg",
+  "id": "wp-example-00",
+  "key": "wp-example-00",
+  "pin_id": "",
+  "pin_url": "https://example.invalid/pin/0",
+  "category": "anime",
+  "tags": [
+    "day"
+  ],
+  "luminance": 0.55,
+  "source": "anime",
+  "set_at": "2026-12-23 07:00:05"
+}

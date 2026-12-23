@@ -1,0 +1,83 @@
+# Prepared in Step 10 - NOT yet verified (no GitHub repo/release
+# exists yet; creating one is an owner-approved outward step).
+#
+# Before first use, the owner must:
+#   1. Create the repo and push this tree (privacy gate green).
+#   2. Add secret TAURI_SIGNING_PRIVATE_KEY (contents of the
+#      private updater key kept outside the repo; see
+#      docs/UPDATER-KEYS.md). Password secret stays unset
+#      (passwordless key).
+#   3. Replace the example.invalid updater endpoint in
+#      src-tauri/tauri.conf.json with this repo's latest.json URL:
+#      https://github.com/<owner>/<repo>/releases/latest/download/latest.json
+#   4. Tag v0.1.0. The release is created as a DRAFT for review.
+#
+# Layout note: tauri.conf.json lives in src-tauri/ while the app
+# crate is crates/app (build.rs points tauri-build at the config).
+# The Tauri CLI expects src-tauri/ next to the crate, so CI makes
+# a directory junction crates/app/src-tauri -> ../../src-tauri
+# before building. This junction + resource/hook relative paths
+# are the main unverified bits; first CI run proves them.
+name: Release
+on:
+  push:
+    tags: ["v*"]
+jobs:
+  release-windows:
+    runs-on: windows-latest
+    permissions: { contents: write }
+    steps:
+      - uses: actions/checkout@v4
+      - name: Restore binary assets (icon/fonts from base64)
+        run: python3 scripts/restore-binary-assets.py || python scripts/restore-binary-assets.py
+      - uses: dtolnay/rust-toolchain@stable
+        with: { components: "rustfmt, clippy" }
+      - name: Privacy gate
+        shell: bash
+        run: bash scripts/privacy-grep.sh
+      - name: Test core + win
+        run: |
+          cargo fmt --all -- --check
+          cargo clippy -p wallpaper-core -p wallpaper-win --all-targets -- -D warnings
+          cargo test -p wallpaper-core -p wallpaper-win
+      - name: Install Tauri CLI
+        run: cargo install tauri-cli --locked
+      - name: Link src-tauri next to the app crate
+        shell: cmd
+        run: mklink /J crates\app\src-tauri ..\..\src-tauri
+      - name: Build signed NSIS installer
+        working-directory: crates/app
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: cargo tauri build --bundles nsis
+      - name: Generate latest.json
+        shell: bash
+        env:
+          TAG: ${{ github.ref_name }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          version="${TAG#v}"
+          setup=$(find target -path '*bundle/nsis/*-setup.exe' | head -n1)
+          sig="${setup}.sig"
+          test -f "$setup" && test -f "$sig"
+          name=$(basename "$setup")
+          url="https://github.com/${REPO}/releases/download/${TAG}/${name}"
+          python3 scripts/make-latest-json.py \
+            --version "$version" --url "$url" \
+            --signature-file "$sig" \
+            --notes "Pinterest Wallpaper RS ${TAG}" \
+            --out latest.json
+          echo "SETUP=$setup" >> "$GITHUB_ENV"
+          echo "SIG=$sig" >> "$GITHUB_ENV"
+      - name: Create draft release with installer + latest.json
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: bash
+        run: |
+          gh release create "${{ github.ref_name }}" \
+            --draft \
+            --title "Pinterest Wallpaper RS ${{ github.ref_name }}" \
+            --notes "Unsigned installer: SmartScreen will warn once (More info -> Run anyway). In-app updates are minisign-signed. Bring your own feed: see README." \
+            "$SETUP" "$SIG" latest.json

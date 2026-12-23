@@ -1,0 +1,33 @@
+[
+  {
+    "id": "wp-example-01",
+    "key": "wp-example-01",
+    "pin_url": "https://example.invalid/pin/1",
+    "url": "https://example.invalid/images/1.jpg",
+    "category": "anime",
+    "tags": [
+      "night",
+      "city"
+    ],
+    "source": "anime",
+    "width": 1920,
+    "height": 1080,
+    "luminance": 0.2841,
+    "file": "0123456789abcdef.jpg",
+    "added": "2026-12-23 09:15:00"
+  },
+  {
+    "id": "wp-example-02",
+    "key": "wp-example-02",
+    "pin_url": "",
+    "url": "https://example.invalid/images/2.jpg",
+    "category": "cars",
+    "tags": [],
+    "source": "cars",
+    "width": 2560,
+    "height": 1440,
+    "luminance": 0.612,
+    "file": "fedcba9876543210.jpg",
+    "added": "2026-12-23 09:15:02"
+  }
+]
