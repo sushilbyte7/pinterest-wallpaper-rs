@@ -210,7 +210,7 @@ fn run_tray(verbose: bool) -> i32 {
             tray::spawn_update_watcher(app.handle().clone(), Arc::clone(&state_for_setup));
             Ok(())
         })
-        .build(tauri::generate_context!("../tauri.conf.json"));
+        .build(tauri::generate_context!());
 
     match built {
         Ok(app) => {
