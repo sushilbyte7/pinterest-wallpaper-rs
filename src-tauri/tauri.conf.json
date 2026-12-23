@@ -45,7 +45,7 @@
     "updater": {
       "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDE2OERCNjE4M0NFNkRBRTEKUldUaDJ1WThHTGFORmhFVjluTHdkalRtTXFrY0Vta0JRTmphYzBLL1pnNzBoOW9OSlJWRzNHeFMK",
       "endpoints": [
-        "https://example.invalid/pinterest-wallpaper-rs/latest.json"
+        "https://github.com/sushilbyte7/pinterest-wallpaper-rs/releases/latest/download/latest.json"
       ],
       "windows": {
         "installMode": "quiet"
