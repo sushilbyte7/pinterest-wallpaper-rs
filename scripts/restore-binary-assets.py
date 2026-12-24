@@ -16,8 +16,8 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 ASSETS = [
     "src-tauri/icons/app-icon.ico",
     "src-tauri/icons/app-icon.png",
-    "ui/fonts/boska-700.woff2",
-    "ui/fonts/switzer-variable.woff2",
+    "ui/fonts/space-grotesk-variable.woff2",
+    "ui/fonts/inter-variable.woff2",
 ]
 
 

@@ -5,419 +5,353 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Wallpaper App</title>
 <style>
-  /* Reference: synchronized.studio — RL Unno (big headlines) over
-     Founders Grotesk (body/headings), both paid foundry faces
-     (Regular Lines / Klim), so not used or copied here. Closest
-     legal free matches (Fontshare): Boska Bold, a condensed
-     high-contrast display serif, for headlines; Switzer Variable,
-     a clean grotesque, for body/buttons. See TYPOGRAPHY.md. */
-  @font-face { font-family: "Boska"; src: url("fonts/boska-700.woff2") format("woff2"); font-weight: 700; font-display: swap; }
-  @font-face { font-family: "Switzer"; src: url("fonts/switzer-variable.woff2") format("woff2-variations"); font-weight: 100 900; font-display: swap; }
+  /* Font pair chosen from PageCloud's Google Fonts pairings:
+     Space Grotesk (headings) + Inter (body), both OFL, bundled
+     locally as variable woff2 (latin subset). */
+  @font-face { font-family: "Space Grotesk"; src: url("fonts/space-grotesk-variable.woff2") format("woff2-variations"); font-weight: 300 700; font-display: swap; }
+  @font-face { font-family: "Inter"; src: url("fonts/inter-variable.woff2") format("woff2-variations"); font-weight: 100 900; font-display: swap; }
 
   :root {
-    --bg: #07090f;
-    --panel: rgba(255,255,255,.045);
-    --panel-strong: rgba(255,255,255,.075);
-    --border: rgba(255,255,255,.09);
-    --text: #f2f4fa;
-    --muted: #9aa3b8;
-    --faint: #646d84;
-    --accent: #7c5cff;
-    --accent-2: #22d3ee;
+    --text: #f4f5f8;
+    --muted: rgba(244,245,248,.68);
+    --faint: rgba(244,245,248,.45);
+    --glass: rgba(16,17,22,.72);
+    --glass-soft: rgba(16,17,22,.55);
+    --border: rgba(255,255,255,.14);
+    --accent: #6d4aff;
+    --accent-hover: #7d5cff;
     --danger: #fb7185;
-    --ok: #34d399;
-    /* Concentric radii: inner = outer - padding - border */
-    --r-card: 26px;
-    --card-pad: 11px;
-    --r-inner: calc(var(--r-card) - var(--card-pad) - 1px); /* 9px */
-    --r-hero-chip: calc(var(--r-card) - 18px);               /* 8px */
-    --font-display: "Boska", Georgia, "Times New Roman", serif;
-    --font-body: "Switzer", "Segoe UI", system-ui, sans-serif;
-    --fs-display: clamp(34px, 4.4vw, 52px);
-    --fs-h2: clamp(18px, 1.9vw, 22px);
-    --fs-body: clamp(13px, 1.25vw, 14.5px);
-    --fs-small: 12px;
-    --fs-label: 10.5px;
+    --warn: #fbbf24;
+    --font-display: "Space Grotesk", "Segoe UI", system-ui, sans-serif;
+    --font-body: "Inter", "Segoe UI", system-ui, sans-serif;
+    /* Concentric radii: panel 28, padding 24 -> inner controls 14
+       (never below half the outer radius on large padding). */
+    --r-panel: 28px;
+    --r-inner: 14px;
+    --r-pill: 16px;
   }
   * { box-sizing: border-box; margin: 0; padding: 0; }
   html, body { height: 100%; }
   body {
-    font-family: var(--font-body);
-    font-size: var(--fs-body);
-    color: var(--text);
-    background:
-      radial-gradient(720px 460px at 12% -10%, rgba(124,92,255,.28), transparent 62%),
-      radial-gradient(640px 420px at 105% 8%, rgba(34,211,238,.16), transparent 60%),
-      radial-gradient(560px 520px at 55% 118%, rgba(124,92,255,.12), transparent 65%),
-      var(--bg);
-    overflow: hidden;
-    -webkit-font-smoothing: antialiased;
-    user-select: none;
+    font-family: var(--font-body); font-size: 14px; color: var(--text);
+    background: #0b0c10; overflow: hidden;
+    -webkit-font-smoothing: antialiased; user-select: none;
   }
-  body::before {
-    content: ""; position: fixed; inset: 0; pointer-events: none;
-    background:
-      linear-gradient(rgba(255,255,255,.022) 1px, transparent 1px),
-      linear-gradient(90deg, rgba(255,255,255,.022) 1px, transparent 1px);
-    background-size: 44px 44px;
-    mask-image: radial-gradient(90% 90% at 50% 40%, #000 30%, transparent 100%);
-  }
-  .app {
-    position: relative; height: 100vh; padding: 16px;
-    display: grid; grid-template-columns: minmax(0, 1.52fr) minmax(330px, 1fr);
-    gap: 16px;
-  }
-  .rise { animation: rise .55s cubic-bezier(.22,.9,.3,1) both; }
-  .d1 { animation-delay: .04s } .d2 { animation-delay: .09s }
-  .d3 { animation-delay: .14s } .d4 { animation-delay: .19s }
-  @keyframes rise { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+  /* full-bleed current wallpaper */
+  .bg { position: fixed; inset: 0; }
+  .bg img { width: 100%; height: 100%; object-fit: cover; display: block;
+    animation: drift 40s ease-in-out infinite alternate; }
+  @keyframes drift { from { transform: scale(1.01); } to { transform: scale(1.07) translate(-.8%, .8%); } }
+  .bg .shade { position: absolute; inset: 0;
+    background: linear-gradient(180deg, rgba(8,9,13,.28) 0%, transparent 26%,
+                transparent 52%, rgba(8,9,13,.42) 100%); }
+  .bg.empty img { display: none; }
+  .bg.empty { background:
+    radial-gradient(760px 480px at 18% -8%, rgba(109,74,255,.30), transparent 62%),
+    radial-gradient(640px 440px at 104% 10%, rgba(56,130,246,.16), transparent 60%),
+    #0b0c10; }
 
-  /* ---------- hero ---------- */
-  .hero {
-    position: relative; border-radius: var(--r-card); overflow: hidden;
-    border: 1px solid var(--border);
-    box-shadow: 0 30px 70px rgba(0,0,0,.55), 0 0 0 1px rgba(255,255,255,.02) inset,
-                0 0 90px rgba(124,92,255,.14);
-    background: #0b0e17; min-height: 0;
-  }
-  .hero img.cover {
-    position: absolute; inset: 0; width: 100%; height: 100%;
-    object-fit: cover; animation: drift 34s ease-in-out infinite alternate;
-  }
-  @keyframes drift { from { transform: scale(1.02); } to { transform: scale(1.1) translate(-1.2%, 1%); } }
-  .hero .shade {
-    position: absolute; inset: 0;
-    background: linear-gradient(180deg, rgba(5,7,13,.42) 0%, transparent 30%,
-                transparent 46%, rgba(5,7,13,.88) 100%);
-  }
-  .hero-top {
-    position: absolute; top: 0; left: 0; right: 0; padding: 18px;
-    display: flex; justify-content: space-between; align-items: flex-start;
-  }
-  .brand { display: flex; align-items: center; gap: 11px; }
-  .brand-mark {
-    width: 38px; height: 38px; border-radius: var(--r-hero-chip);
-    display: grid; place-items: center; color: #fff;
-    background: linear-gradient(140deg, var(--accent), #4f2ee0);
-    box-shadow: 0 8px 24px rgba(124,92,255,.55), 0 0 0 1px rgba(255,255,255,.18) inset;
-  }
-  .brand-name { font-family: var(--font-body); font-weight: 800; font-size: 16px; letter-spacing: .08em; line-height: 1.1; }
-  .brand-sub { font-size: var(--fs-label); letter-spacing: .22em; text-transform: uppercase; color: rgba(255,255,255,.72); font-weight: 600; }
-  .chip {
-    display: inline-flex; align-items: center; gap: 7px;
-    padding: 7px 12px; border-radius: 999px;
-    background: rgba(10,13,22,.52); border: 1px solid rgba(255,255,255,.16);
-    backdrop-filter: blur(12px); font-size: var(--fs-small); font-weight: 600;
-    letter-spacing: .04em;
-  }
-  .chip .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 10px var(--ok); }
-  .chip.paused .dot { background: #fbbf24; box-shadow: 0 0 10px #fbbf24; }
-  .hero-bottom { position: absolute; left: 0; right: 0; bottom: 0; padding: 22px; }
-  .eyebrow { font-size: var(--fs-label); font-weight: 600; letter-spacing: .26em; text-transform: uppercase; color: var(--accent-2); }
-  .hero-title {
-    font-family: var(--font-display); font-weight: 700;
-    font-size: var(--fs-display); line-height: 1.02; letter-spacing: -.01em;
-    text-transform: capitalize; margin: 7px 0 8px;
-    text-shadow: 0 4px 30px rgba(0,0,0,.6);
-  }
-  .hero-meta { color: rgba(255,255,255,.78); font-size: var(--fs-body); font-weight: 500; }
-  .hero-meta b { color: #fff; font-weight: 600; }
-  .hero-actions { margin-top: 16px; display: flex; gap: 10px; }
+  .rise { animation: rise .5s cubic-bezier(.22,.9,.3,1) both; }
+  .d1 { animation-delay: .05s } .d2 { animation-delay: .1s }
+  @keyframes rise { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
 
-  /* ---------- buttons ---------- */
+  /* top bar: status pill + settings */
+  .topbar { position: fixed; top: 0; left: 0; right: 0; padding: 20px 24px;
+    display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; z-index: 5; }
+  .status-pill {
+    display: inline-flex; align-items: center; gap: 9px;
+    padding: 13px 18px; border-radius: var(--r-pill);
+    background: var(--glass-soft); border: 1px solid var(--border);
+    backdrop-filter: blur(18px) saturate(1.3); -webkit-backdrop-filter: blur(18px) saturate(1.3);
+    font-size: 14px; font-weight: 500; letter-spacing: .01em; max-width: 72vw;
+    box-shadow: 0 14px 36px rgba(0,0,0,.32);
+  }
+  .status-pill .dot { width: 8px; height: 8px; border-radius: 50%; flex: none;
+    background: #34d399; box-shadow: 0 0 10px rgba(52,211,153,.9); }
+  .status-pill.paused .dot { background: var(--warn); box-shadow: 0 0 10px rgba(251,191,36,.9); }
+
   button { font-family: var(--font-body); cursor: pointer; border: none; color: var(--text); }
   button:disabled { opacity: .45; cursor: default; transform: none !important; }
+  button:focus-visible, input:focus-visible { outline: 2px solid var(--accent-hover); outline-offset: 2px; }
   .btn {
     display: inline-flex; align-items: center; justify-content: center; gap: 8px;
-    padding: 11px 16px; border-radius: var(--r-inner);
-    background: var(--panel-strong); border: 1px solid var(--border);
-    font-size: var(--fs-body); font-weight: 700;  letter-spacing: .02em;
-    transition: transform .16s ease, background .16s ease, box-shadow .16s ease, border-color .16s ease;
+    padding: 13px 20px; border-radius: var(--r-inner);
+    background: rgba(255,255,255,.07); border: 1px solid var(--border);
+    font-size: 14.5px; font-weight: 600; letter-spacing: .01em; white-space: nowrap;
+    transition: transform .15s ease, background .15s ease, border-color .15s ease;
   }
-  .btn:hover:not(:disabled) { transform: translateY(-1px); background: rgba(255,255,255,.11); border-color: rgba(255,255,255,.18); }
+  .btn:hover:not(:disabled) { transform: translateY(-1px); background: rgba(255,255,255,.13); border-color: rgba(255,255,255,.24); }
   .btn:active:not(:disabled) { transform: scale(.98); }
   .btn svg { width: 16px; height: 16px; flex: none; }
-  .btn-glass { background: rgba(10,13,22,.5); backdrop-filter: blur(12px); border-color: rgba(255,255,255,.18); border-radius: var(--r-hero-chip); }
-  .btn-like {
-    position: relative; overflow: hidden; color: #fff; border-color: transparent;
-    background: linear-gradient(135deg, var(--accent) 0%, #5b3df0 55%, #4330c9 100%);
-    box-shadow: 0 10px 28px rgba(124,92,255,.45), 0 0 0 1px rgba(255,255,255,.14) inset;
-  }
-  .btn-like:hover:not(:disabled) { background: linear-gradient(135deg, #8a6bff, #6547f5 55%, #4c38d6); box-shadow: 0 14px 34px rgba(124,92,255,.6), 0 0 0 1px rgba(255,255,255,.18) inset; }
-  .btn-like::after {
-    content: ""; position: absolute; inset: 0;
-    background: linear-gradient(115deg, transparent 32%, rgba(255,255,255,.28) 50%, transparent 68%);
-    transform: translateX(-130%); transition: transform .7s ease;
-  }
-  .btn-like:hover:not(:disabled)::after { transform: translateX(130%); }
-  .btn-danger:hover:not(:disabled) { background: rgba(251,113,133,.14); border-color: rgba(251,113,133,.4); color: #fecdd3; }
-  .btn-save {
-    color: #06121a; border-color: transparent; font-weight: 600;
-    background: linear-gradient(135deg, #67e8f9, var(--accent-2));
-    box-shadow: 0 10px 26px rgba(34,211,238,.32);
-  }
-  .btn-save:hover:not(:disabled) { background: linear-gradient(135deg, #8ff0fc, #38d6f2); }
+  .btn-glass { background: var(--glass-soft); backdrop-filter: blur(18px) saturate(1.3);
+    -webkit-backdrop-filter: blur(18px) saturate(1.3); border-radius: var(--r-pill);
+    box-shadow: 0 14px 36px rgba(0,0,0,.32); }
+  .btn-primary { background: var(--accent); border-color: transparent; color: #fff;
+    box-shadow: 0 10px 26px rgba(109,74,255,.42); }
+  .btn-primary:hover:not(:disabled) { background: var(--accent-hover); border-color: transparent; }
+  .btn-danger:hover:not(:disabled) { background: rgba(251,113,133,.16); border-color: rgba(251,113,133,.45); color: #fecdd3; }
+  .update-dot { display: none; width: 8px; height: 8px; border-radius: 50%;
+    background: #38bdf8; box-shadow: 0 0 10px rgba(56,189,248,.95); }
+  .update-dot.show { display: block; }
 
-  /* ---------- side column ---------- */
-  .side { display: flex; flex-direction: column; gap: 8px; min-height: 0; overflow-y: auto; scrollbar-width: none; }
-  .side::-webkit-scrollbar { display: none; }
-  .card {
-    border-radius: var(--r-card); padding: var(--card-pad);
-    background: linear-gradient(165deg, rgba(255,255,255,.06), rgba(255,255,255,.028));
-    border: 1px solid var(--border);
-    backdrop-filter: blur(16px);
-    box-shadow: 0 18px 44px rgba(0,0,0,.38);
+  /* bottom glass panel */
+  .panel {
+    position: fixed; left: 24px; right: 24px; bottom: 24px; z-index: 4;
+    border-radius: var(--r-panel); padding: 24px;
+    background: var(--glass); border: 1px solid var(--border);
+    backdrop-filter: blur(26px) saturate(1.35); -webkit-backdrop-filter: blur(26px) saturate(1.35);
+    box-shadow: 0 30px 70px rgba(0,0,0,.48);
   }
-  .card h2 {
-    font-family: var(--font-display); font-weight: 700; font-size: var(--fs-h2);
-    letter-spacing: -.005em; display: flex; align-items: baseline; gap: 9px;
-  }
-  .card h2 .hint { font-family: var(--font-body); font-size: var(--fs-small); font-weight: 500; color: var(--muted); letter-spacing: 0; margin-left: auto; }
-  .actions-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 9px; }
-  .actions-grid .btn { padding: 9px; }
-  .paused-banner {
-    display: none; margin-top: 12px; padding: 11px 13px; border-radius: var(--r-inner);
-    background: rgba(251,191,36,.1); border: 1px solid rgba(251,191,36,.32);
-    align-items: center; gap: 10px; font-size: var(--fs-small); font-weight: 500; color: #fde68a;
-  }
-  .paused-banner.show { display: flex; }
-  .paused-banner .btn { margin-left: auto; padding: 7px 13px; font-size: var(--fs-small); }
-  .update-banner {
-    display: none; margin-top: 12px; padding: 11px 13px; border-radius: var(--r-inner);
-    background: rgba(34,211,238,.1); border: 1px solid rgba(34,211,238,.35);
-    align-items: center; gap: 8px; font-size: var(--fs-small); font-weight: 600; color: #a5f3fc;
-  }
-  .update-banner.show { display: flex; }
-  .update-banner .btn { padding: 7px 13px; font-size: var(--fs-small); }
-  .update-banner .grow { flex: 1; }
-  .version-row { display: flex; align-items: center; gap: 10px; margin-top: 10px; }
-  .version-row .note { margin: 0; }
-  .version-row .btn { margin-left: auto; padding: 6px 12px; font-size: var(--fs-small); }
+  .panel-top { display: flex; align-items: flex-end; justify-content: space-between; gap: 20px; }
+  .category { font-family: var(--font-display); font-weight: 700;
+    font-size: clamp(38px, 5vw, 56px); line-height: 1.02; letter-spacing: -.015em;
+    text-transform: capitalize; }
+  .pin-link { display: inline-block; margin-top: 8px; color: var(--text);
+    font-size: 14px; font-weight: 500; text-decoration: underline;
+    text-underline-offset: 3px; background: none; padding: 0; }
+  .pin-link:hover:not(:disabled) { color: #fff; }
+  .pin-link:disabled { text-decoration: none; }
+  .hero-meta { color: var(--muted); font-size: 13.5px; margin-top: 8px; max-width: 420px; line-height: 1.45; }
+  .actions { display: flex; gap: 10px; flex: none; padding-bottom: 4px; }
+  .paused-row { display: none; margin-top: 16px; padding: 12px 14px;
+    border-radius: var(--r-inner); background: rgba(251,191,36,.10);
+    border: 1px solid rgba(251,191,36,.34); align-items: center; gap: 12px;
+    font-size: 13px; font-weight: 500; color: #fde68a; }
+  .paused-row.show { display: flex; }
+  .paused-row .btn { margin-left: auto; padding: 8px 16px; font-size: 13px; }
 
-  .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 9px; }
-  .stat { border-radius: var(--r-inner); background: rgba(255,255,255,.04); border: 1px solid rgba(255,255,255,.06); padding: 7px 11px; }
-  .stat .num { font-family: var(--font-display); font-weight: 700; font-size: 21px; line-height: 1; }
-  .stat .lbl { font-size: var(--fs-label); letter-spacing: .16em; text-transform: uppercase; color: var(--muted); font-weight: 600; margin-top: 5px; }
-  .thumbs { display: flex; gap: 8px; margin-top: 8px; }
-  .thumb {
-    flex: 1; aspect-ratio: 16/8; border-radius: var(--r-inner); overflow: hidden;
-    border: 1px solid rgba(255,255,255,.1); background: #11151f; position: relative;
-    transition: transform .18s ease, border-color .18s ease;
-  }
-  .thumb:hover { transform: translateY(-2px); border-color: rgba(124,92,255,.55); }
+  .panel-bottom { display: flex; gap: 24px; margin-top: 22px; align-items: stretch; }
+  .queue-meta { flex: none; width: 128px; display: flex; flex-direction: column;
+    justify-content: center; gap: 5px; font-size: 14px; color: var(--muted); }
+  .queue-meta .up { color: var(--text); font-weight: 600; font-family: var(--font-display); letter-spacing: .01em; }
+  .thumbs { flex: 1; display: grid; grid-template-columns: repeat(5, 1fr); gap: 12px; min-width: 0; }
+  .thumb { position: relative; aspect-ratio: 16/8.4; border-radius: var(--r-inner);
+    overflow: hidden; border: 1px solid rgba(255,255,255,.12); background: #14161d;
+    transition: transform .18s ease, border-color .18s ease; }
+  .thumb:hover { transform: translateY(-2px); border-color: rgba(255,255,255,.3); }
   .thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
-  .thumb::after {
-    content: ""; position: absolute; inset: auto 0 0 0; height: 55%;
-    background: linear-gradient(180deg, transparent, rgba(4,6,11,.72));
-  }
-  .thumb span { z-index: 1;
-    position: absolute; left: 6px; bottom: 5px; font-size: 9.5px; font-weight: 600;
-    letter-spacing: .08em; text-transform: uppercase; color: #fff;
-    text-shadow: 0 1px 8px rgba(0,0,0,.9);
-  }
-  .queue-empty { color: var(--muted); font-size: var(--fs-small); margin-top: 10px; }
+  .thumb::after { content: ""; position: absolute; inset: auto 0 0 0; height: 58%;
+    background: linear-gradient(180deg, transparent, rgba(4,5,9,.78)); }
+  .thumb span { position: absolute; left: 10px; bottom: 8px; z-index: 1;
+    font-family: var(--font-display); font-size: 12.5px; font-weight: 700;
+    letter-spacing: .09em; text-transform: uppercase; color: #fff;
+    text-shadow: 0 1px 10px rgba(0,0,0,.9); }
+  .queue-empty { flex: 1; display: none; align-items: center; color: var(--muted);
+    font-size: 13.5px; line-height: 1.5; }
 
-  /* ---------- settings ---------- */
-  .field-label { font-size: var(--fs-label); font-weight: 700; letter-spacing: .18em; text-transform: uppercase; color: var(--muted); margin: 8px 0 5px; }
-  .field-label:first-of-type { margin-top: 9px; }
+  /* settings overlay */
+  .scrim { position: fixed; inset: 0; z-index: 8; background: rgba(5,6,10,.44);
+    opacity: 0; pointer-events: none; transition: opacity .28s ease; }
+  .scrim.show { opacity: 1; pointer-events: auto; }
+  .settings {
+    position: fixed; top: 20px; right: 20px; bottom: 20px; z-index: 9;
+    width: min(400px, calc(100vw - 40px)); overflow-y: auto; scrollbar-width: none;
+    border-radius: 24px; padding: 24px;
+    background: rgba(15,16,21,.88); border: 1px solid var(--border);
+    backdrop-filter: blur(30px) saturate(1.35); -webkit-backdrop-filter: blur(30px) saturate(1.35);
+    box-shadow: 0 34px 80px rgba(0,0,0,.55);
+    transform: translateX(calc(100% + 32px)); transition: transform .34s cubic-bezier(.22,.9,.3,1);
+  }
+  .settings::-webkit-scrollbar { display: none; }
+  .settings.show { transform: none; }
+  .settings-head { display: flex; align-items: center; justify-content: space-between; }
+  .settings h2 { font-family: var(--font-display); font-weight: 700; font-size: 26px; letter-spacing: -.01em; }
+  .icon-btn { width: 36px; height: 36px; border-radius: 12px; display: grid; place-items: center;
+    background: rgba(255,255,255,.07); border: 1px solid var(--border); }
+  .icon-btn:hover { background: rgba(255,255,255,.13); }
+  .section { margin-top: 26px; }
+  .section > h3 { font-family: var(--font-display); font-size: 15px; font-weight: 700; letter-spacing: .02em; }
+  .field-label { font-size: 12px; font-weight: 600; color: var(--muted); margin: 16px 0 8px; }
   .keywords { display: flex; flex-wrap: wrap; gap: 7px; }
-  .kw {
-    display: inline-flex; align-items: center; gap: 6px; padding: 5px 5px 5px 11px;
-    border-radius: 999px; background: rgba(124,92,255,.16);
-    border: 1px solid rgba(124,92,255,.42); font-size: var(--fs-small); font-weight: 600;
-    animation: rise .35s ease both;
-  }
-  .kw button {
-    width: 18px; height: 18px; border-radius: 50%; display: grid; place-items: center;
-    background: rgba(255,255,255,.12); color: #fff; font-size: 12px; line-height: 1;
-    transition: background .15s ease;
-  }
+  .kw { display: inline-flex; align-items: center; gap: 6px; padding: 5px 5px 5px 11px;
+    border-radius: 999px; background: rgba(109,74,255,.18);
+    border: 1px solid rgba(109,74,255,.45); font-size: 12.5px; font-weight: 600;
+  .kw button { width: 18px; height: 18px; border-radius: 50%; display: grid; place-items: center;
+    background: rgba(255,255,255,.12); color: #fff; font-size: 12px; line-height: 1; }
   .kw button:hover { background: rgba(251,113,133,.55); }
-  .kw-add { display: flex; gap: 8px; margin-top: 8px; }
+  .kw-add { display: flex; gap: 8px; margin-top: 10px; }
   input[type="text"], input[type="number"] {
-    font-family: var(--font-body); font-size: var(--fs-body); font-weight: 500;
-    color: var(--text); background: rgba(255,255,255,.05);
-    border: 1px solid var(--border); border-radius: var(--r-inner);
-    padding: 8px 12px; outline: none; width: 100%;
-    transition: border-color .15s ease, box-shadow .15s ease;
-  }
-  input:focus { border-color: rgba(124,92,255,.7); box-shadow: 0 0 0 3px rgba(124,92,255,.22); }
+    font-family: var(--font-body); font-size: 14px; font-weight: 500; color: var(--text);
+    background: rgba(255,255,255,.06); border: 1px solid var(--border);
+    border-radius: 12px; padding: 10px 13px; outline: none; width: 100%;
+    transition: border-color .15s ease, box-shadow .15s ease; }
+  input:focus { border-color: rgba(109,74,255,.75); box-shadow: 0 0 0 3px rgba(109,74,255,.24); }
   input::placeholder { color: var(--faint); }
-  .kw-add .btn { flex: none; }
-  .note { font-size: 11.5px; color: var(--muted); margin-top: 7px; line-height: 1.45; }
-  .note b { color: var(--accent-2); font-weight: 600; }
-  .settings-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-  .settings-row .field-label { margin-top: 0; }
-  .toggle-row { display: flex; align-items: center; gap: 10px; margin-top: 9px; }
+  .kw-add .btn { flex: none; padding: 10px 16px; }
+  .note { font-size: 12px; color: var(--muted); margin-top: 8px; line-height: 1.5; }
+  .note b { color: #7dd3fc; font-weight: 600; }
+  .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .toggle-row { display: flex; align-items: center; gap: 12px; margin-top: 18px; }
   .toggle-row .grow { flex: 1; }
-  .toggle-row .t-title { font-weight: 600; font-size: var(--fs-body); }
-  .toggle-row .t-sub { font-size: var(--fs-small); color: var(--muted); }
+  .t-title { font-weight: 600; font-size: 14px; }
+  .t-sub { font-size: 12.5px; color: var(--muted); margin-top: 2px; }
   .switch { position: relative; width: 46px; height: 26px; flex: none; }
   .switch input { opacity: 0; width: 0; height: 0; position: absolute; }
-  .switch .track {
-    position: absolute; inset: 0; border-radius: 999px; cursor: pointer;
-    background: rgba(255,255,255,.12); border: 1px solid var(--border);
-    transition: background .2s ease, box-shadow .2s ease;
-  }
-  .switch .track::after {
-    content: ""; position: absolute; top: 2px; left: 2px; width: 20px; height: 20px;
-    border-radius: 50%; background: #dbe2f0; transition: transform .22s cubic-bezier(.3,1.4,.5,1);
-  }
-  .switch input:checked + .track { background: linear-gradient(135deg, var(--accent), #5b3df0); box-shadow: 0 4px 16px rgba(124,92,255,.5); }
+  .switch .track { position: absolute; inset: 0; border-radius: 999px; cursor: pointer;
+    background: rgba(255,255,255,.14); border: 1px solid var(--border);
+    transition: background .2s ease; }
+  .switch .track::after { content: ""; position: absolute; top: 2px; left: 2px;
+    width: 20px; height: 20px; border-radius: 50%; background: #dbe2f0;
+    transition: transform .22s cubic-bezier(.3,1.4,.5,1); }
+  .switch input:checked + .track { background: var(--accent); }
   .switch input:checked + .track::after { transform: translateX(20px); background: #fff; }
-  .save-row { display: flex; align-items: center; gap: 12px; margin-top: 10px; }
-  .save-row .btn { flex: 1; padding: 10px; }
-  .dirty { font-size: var(--fs-small); color: #fbbf24; font-weight: 600; display: none; }
+  .save-row { display: flex; align-items: center; gap: 12px; margin-top: 22px; }
+  .save-row .btn { flex: 1; }
+  .dirty { font-size: 12.5px; color: var(--warn); font-weight: 600; display: none; }
   .dirty.show { display: block; }
+  .update-box { display: none; margin-top: 14px; padding: 14px; border-radius: var(--r-inner);
+    background: rgba(56,189,248,.10); border: 1px solid rgba(56,189,248,.36); }
+  .update-box.show { display: block; }
+  .update-box p { font-size: 13.5px; font-weight: 600; color: #bae6fd; line-height: 1.45; }
+  .update-box .row { display: flex; gap: 8px; margin-top: 12px; }
+  .update-box .btn { flex: 1; padding: 10px 14px; font-size: 13.5px; }
+  .version-row { display: flex; align-items: center; gap: 10px; margin-top: 14px; }
+  .version-row .note { margin: 0; }
+  .version-row .btn { margin-left: auto; padding: 8px 14px; font-size: 13px; }
+  .stats-line { display: flex; gap: 18px; margin-top: 14px; font-size: 13px; color: var(--muted); }
+  .stats-line b { color: var(--text); font-family: var(--font-display); font-size: 16px; }
+  .fav-btn { width: 100%; margin-top: 14px; }
 
-  .toast {
-    position: fixed; left: 50%; bottom: 26px; transform: translate(-50%, 80px);
-    max-width: min(560px, 90vw); padding: 13px 19px; border-radius: 16px;
-    background: rgba(14,17,27,.92); border: 1px solid rgba(255,255,255,.14);
-    backdrop-filter: blur(16px); font-weight: 600; font-size: var(--fs-body);
-    box-shadow: 0 22px 50px rgba(0,0,0,.55); opacity: 0; pointer-events: none;
-    transition: transform .38s cubic-bezier(.22,1.2,.36,1), opacity .3s ease; z-index: 20;
-    text-align: center;
-  }
+  .toast { position: fixed; left: 50%; top: 24px; transform: translate(-50%, -80px);
+    max-width: min(560px, 90vw); padding: 13px 19px; border-radius: var(--r-pill);
+    background: rgba(14,15,20,.92); border: 1px solid var(--border);
+    backdrop-filter: blur(18px); font-weight: 600; font-size: 14px;
+    box-shadow: 0 22px 50px rgba(0,0,0,.5); opacity: 0; pointer-events: none;
+    transition: transform .38s cubic-bezier(.22,1.2,.36,1), opacity .3s ease; z-index: 30;
+    text-align: center; }
   .toast.show { transform: translate(-50%, 0); opacity: 1; }
-  .toast.err { border-color: rgba(251,113,133,.5); }
+  .toast.err { border-color: rgba(251,113,133,.55); }
 
+  @media (max-width: 860px) {
+    .panel-top { flex-direction: column; align-items: flex-start; }
+    .actions { flex-wrap: wrap; }
+    .queue-meta { display: none; }
+    .thumbs { grid-template-columns: repeat(3, 1fr); }
+    .thumb:nth-child(n+4) { display: none; }
+  }
   @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after { animation: none !important; transition: none !important; }
   }
 </style>
 </head>
 <body>
-<div class="app">
-  <!-- hero: current wallpaper -->
-  <section class="hero rise">
-    <img class="cover" id="heroImg" alt="">
-    <div class="shade"></div>
-    <div class="hero-top">
-      <div class="brand">
-        <div class="brand-mark">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="8.5" cy="10" r="1.6"/><path d="m21 15-4.5-4.5L9 18"/></svg>
-        </div>
-        <div>
-          <div class="brand-name">WALLPAPER</div>
-          <div class="brand-sub">Curated by Muse</div>
-        </div>
-      </div>
-      <div class="chip" id="statusChip"><span class="dot"></span><span id="statusChipText">Rotation on</span></div>
-    </div>
-    <div class="hero-bottom">
-      <div class="eyebrow">Now showing</div>
-      <h1 class="hero-title" id="heroTitle">Your wallpaper</h1>
-      <p class="hero-meta" id="heroMeta">Loading…</p>
-      <div class="hero-actions">
-        <button class="btn btn-glass" id="openPinBtn">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><path d="M15 3h6v6"/><path d="M10 14 21 3"/></svg>
-          Open Original Pin
-        </button>
-        <button class="btn btn-glass" id="favoritesBtn">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg>
-          <span id="favoritesLabel">Favorites</span>
-        </button>
-      </div>
-    </div>
-  </section>
-
-  <!-- side -->
-  <div class="side">
-    <section class="card rise d1">
-      <h2>Your call <span class="hint" id="feedbackHint"></span></h2>
-      <div class="actions-grid">
-        <button class="btn btn-like" data-action="like">
-          <svg viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M19 14c1.5-1.5 3-3.3 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.8 0-3.4 1-4.5 2.5C10.9 4 9.3 3 7.5 3A5.5 5.5 0 0 0 2 8.5c0 2.2 1.5 4 3 5.5l7 7z"/></svg>
-          I Like This
-        </button>
-        <button class="btn btn-danger" data-action="not_for_me">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
-          Not For Me
-        </button>
-        <button class="btn" data-action="keep">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg>
-          Keep This
-        </button>
-        <button class="btn" data-action="change_now">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.6-6.4"/><path d="M21 3v6h-6"/></svg>
-          Change Now
-        </button>
-      </div>
-      <div class="paused-banner" id="pausedBanner">
-        <span>Rotation is paused — this wallpaper stays until you resume.</span>
-        <button class="btn" data-action="resume">Resume</button>
-      </div>
-      <div class="update-banner" id="updateBanner">
-        <span class="grow" id="updateText">Update available</span>
-        <button class="btn" id="updateLaterBtn">Later</button>
-        <button class="btn btn-like" id="updateNowBtn">Update Now</button>
-      </div>
-      <div class="stats">
-        <div class="stat"><div class="num" id="statQueue">–</div><div class="lbl">In queue</div></div>
-        <div class="stat"><div class="num" id="statLiked">–</div><div class="lbl">Liked</div></div>
-        <div class="stat"><div class="num" id="statFavorites">–</div><div class="lbl">Favorites</div></div>
-      </div>
-    </section>
-
-    <section class="card rise d2">
-      <h2>Up next <span class="hint" id="queueHint"></span></h2>
-      <div class="thumbs" id="thumbs"></div>
-      <p class="queue-empty" id="queueEmpty" style="display:none">
-        Queue is empty right now — Change Now will fetch a fresh wallpaper first.
-      </p>
-    </section>
-
-    <section class="card rise d3">
-      <h2>Settings</h2>
-      <div class="field-label">Taste keywords</div>
-      <div class="keywords" id="keywords"></div>
-      <div class="kw-add">
-        <input type="text" id="kwInput" placeholder="Add a keyword, e.g. dark city" maxlength="60">
-        <button class="btn" id="kwAddBtn">Add</button>
-      </div>
-      <p class="note"><b>Muse reads these for your next pack</b> — tell Muse after changing them.</p>
-
-      <div class="field-label">Change only at startup, after at least</div>
-      <div class="settings-row">
-        <div>
-          <input type="number" id="intervalInput" min="0" max="720" step="0.5">
-          <p class="note">hours since last change. 0 = every startup.</p>
-        </div>
-        <div>
-          <div class="toggle-row" style="margin-top:2px">
-            <div class="grow">
-              <div class="t-title">Day / night</div>
-              <div class="t-sub">Light day · dark night</div>
-            </div>
-            <label class="switch">
-              <input type="checkbox" id="dayNightToggle"><span class="track"></span>
-            </label>
-          </div>
-          <div class="settings-row" style="margin-top:8px">
-            <div>
-              <div class="field-label" style="margin:0 0 6px">Day from</div>
-              <input type="number" id="dayStartInput" min="0" max="23" step="1">
-            </div>
-            <div>
-              <div class="field-label" style="margin:0 0 6px">Night from</div>
-              <input type="number" id="nightStartInput" min="0" max="23" step="1">
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <div class="save-row">
-        <button class="btn btn-save" id="saveBtn">Save settings</button>
-        <span class="dirty" id="dirtyFlag">Unsaved changes</span>
-      </div>
-      <div class="version-row">
-        <p class="note" id="versionText">Version</p>
-        <button class="btn" id="checkUpdateBtn">Check for updates</button>
-      </div>
-    </section>
-  </div>
+<div class="bg" id="bg">
+  <img id="heroImg" alt="">
+  <div class="shade"></div>
 </div>
+
+<header class="topbar rise">
+  <div class="status-pill" id="statusPill"><span class="dot"></span><span id="statusText">Rotation on</span></div>
+  <button class="btn btn-glass" id="settingsBtn">Settings<span class="update-dot" id="updateDot"></span></button>
+</header>
+
+<main class="panel rise d1">
+  <div class="panel-top">
+    <div>
+      <h1 class="category" id="categoryTitle">Your wallpaper</h1>
+      <button class="pin-link" id="openPinBtn">Open original pin</button>
+      <p class="hero-meta" id="heroMeta" style="display:none"></p>
+    </div>
+    <div class="actions">
+      <button class="btn btn-danger" data-action="not_for_me">Not for me</button>
+      <button class="btn" data-action="like">Like</button>
+      <button class="btn" data-action="keep">Keep and pause</button>
+      <button class="btn btn-primary" data-action="change_now">Change now</button>
+    </div>
+  </div>
+  <div class="paused-row" id="pausedRow">
+    <span>Rotation is paused — this wallpaper stays until you resume.</span>
+    <button class="btn" data-action="resume">Resume</button>
+  </div>
+  <div class="panel-bottom">
+    <div class="queue-meta">
+      <span class="up">Up next</span>
+      <span id="queueCount">– in queue</span>
+      <span id="favCount">– favorites</span>
+    </div>
+    <div class="thumbs" id="thumbs"></div>
+    <p class="queue-empty" id="queueEmpty">
+      Queue is empty right now — Change now will fetch a fresh wallpaper first.
+    </p>
+  </div>
+</main>
+
+<div class="scrim" id="scrim"></div>
+<aside class="settings" id="settingsPanel" aria-label="Settings">
+  <div class="settings-head">
+    <h2>Settings</h2>
+    <button class="icon-btn" id="settingsClose" aria-label="Close settings">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+    </button>
+  </div>
+
+  <div class="section">
+    <h3>Taste keywords</h3>
+    <div class="keywords" id="keywords" style="margin-top:12px"></div>
+    <div class="kw-add">
+      <input type="text" id="kwInput" placeholder="Add a keyword, e.g. dark city" maxlength="60">
+      <button class="btn" id="kwAddBtn">Add</button>
+    </div>
+    <p class="note"><b>Muse reads these for your next pack</b> — tell Muse after changing them.</p>
+  </div>
+
+  <div class="section">
+    <h3>Rotation</h3>
+    <div class="field-label">Change only at startup, after at least (hours)</div>
+    <input type="number" id="intervalInput" min="0" max="720" step="0.5">
+    <p class="note">Hours since last change. 0 = every startup.</p>
+    <div class="toggle-row">
+      <div class="grow">
+        <div class="t-title">Day / night</div>
+        <div class="t-sub">Light wallpapers by day, dark at night</div>
+      </div>
+      <label class="switch">
+        <input type="checkbox" id="dayNightToggle"><span class="track"></span>
+      </label>
+    </div>
+    <div class="row2">
+      <div>
+        <div class="field-label">Day from (hour)</div>
+        <input type="number" id="dayStartInput" min="0" max="23" step="1">
+      </div>
+      <div>
+        <div class="field-label">Night from (hour)</div>
+        <input type="number" id="nightStartInput" min="0" max="23" step="1">
+      </div>
+    </div>
+    <div class="save-row">
+      <button class="btn btn-primary" id="saveBtn">Save settings</button>
+      <span class="dirty" id="dirtyFlag">Unsaved changes</span>
+    </div>
+  </div>
+
+  <div class="section">
+    <h3>Your collection</h3>
+    <div class="stats-line">
+      <span><b id="statQueue">–</b> in queue</span>
+      <span><b id="statLiked">–</b> liked</span>
+      <span><b id="statFavorites">–</b> favorites</span>
+    </div>
+    <p class="note" id="feedbackHint" style="display:none"></p>
+    <button class="btn fav-btn" id="favoritesBtn">Open favorites folder</button>
+  </div>
+
+  <div class="section">
+    <h3>Updates</h3>
+    <div class="update-box" id="updateBox">
+      <p id="updateText">Update available</p>
+      <div class="row">
+        <button class="btn" id="updateLaterBtn">Later</button>
+        <button class="btn btn-primary" id="updateNowBtn">Update now</button>
+      </div>
+    </div>
+    <div class="version-row">
+      <p class="note" id="versionText">Version</p>
+      <button class="btn" id="checkUpdateBtn">Check for updates</button>
+    </div>
+  </div>
+</aside>
+
 <div class="toast" id="toast"></div>
 
 <script>
@@ -435,8 +369,8 @@
   }
 
   function api() {
-    // Tauri bridge (was pywebview): same method names, invoke()
-    // underneath. Only this function + the ready event changed.
+    // Tauri bridge: same method names as the Python app, invoke()
+    // underneath.
     const invoke = window.__TAURI__ && window.__TAURI__.core
       && window.__TAURI__.core.invoke;
     if (!invoke) return null;
@@ -454,50 +388,59 @@
   function render(s) {
     state = s;
     const cur = s.current || {};
+    $("bg").className = "bg" + (cur.preview ? "" : " empty");
     if (cur.preview) $("heroImg").src = cur.preview;
-    $("heroTitle").textContent = cur.has_wallpaper
+    $("categoryTitle").textContent = cur.has_wallpaper
       ? (cur.category || "Curated wallpaper") : "No wallpaper yet";
-    let meta;
-    if (!cur.has_wallpaper) {
-      meta = "The first wallpaper will be set at startup once the queue fills.";
-    } else if (s.paused) {
-      meta = "Kept by you — saved in Favorites, rotation paused.";
+    // Status pill: rotation state + when the next change can happen.
+    let status;
+    if (s.paused) {
+      status = "Paused. This wallpaper stays until you resume.";
+    } else if (!cur.has_wallpaper) {
+      status = "Rotation on. First wallpaper arrives with the queue.";
+    } else if (s.next_eligible) {
+      status = "Rotation on. Next change at startup after " + s.next_eligible;
     } else {
-      meta = "Changes <b>only at startup</b>" +
-        (s.next_eligible
-          ? ", next eligible <b>" + s.next_eligible + "</b>."
-          : " — a new one is due at your next startup.");
-      if (s.last_changed) meta += " Last change " + s.last_changed + ".";
+      status = "Rotation on. Next change at your next startup.";
     }
-    $("heroMeta").innerHTML = meta;
-    $("statusChip").className = "chip" + (s.paused ? " paused" : "");
-    $("statusChipText").textContent = s.paused ? "Paused" : "Rotation on";
+    $("statusText").textContent = status;
+    $("statusPill").className = "status-pill" + (s.paused ? " paused" : "");
+    const meta = $("heroMeta");
+    if (!cur.has_wallpaper) {
+      meta.textContent =
+        "The first wallpaper will be set at startup once the queue fills.";
+      meta.style.display = "block";
+    } else {
+      meta.style.display = "none";
+    }
     $("openPinBtn").disabled = !cur.pin_url;
-    $("favoritesLabel").textContent = "Favorites · " + s.favorites_count;
-    $("pausedBanner").className = "paused-banner" + (s.paused ? " show" : "");
-    // Step 9: a failed update shows its error (+ rollback offer)
-    // in the same banner; it never hides behind "update available".
-    const showBanner = !!(s.update || s.update_error);
-    $("updateBanner").className = "update-banner" + (showBanner ? " show" : "");
+    $("pausedRow").className = "paused-row" + (s.paused ? " show" : "");
+    // Updates live in Settings now; a dot on the Settings button
+    // is the only hint on the main screen.
+    const showUpdate = !!(s.update || s.update_error);
+    $("updateDot").className = "update-dot" + (showUpdate ? " show" : "");
+    $("updateBox").className = "update-box" + (showUpdate ? " show" : "");
     if (s.update_error) {
       $("updateText").textContent = s.update_error;
-      $("updateNowBtn").textContent = s.rollback_available ? "Roll Back" : "Try Again";
+      $("updateNowBtn").textContent = s.rollback_available ? "Roll back" : "Try again";
       $("updateLaterBtn").textContent = "Dismiss";
     } else if (s.update) {
       $("updateText").textContent =
         "Update available: v" + s.update.version +
         " (installed v" + s.version + ")";
-      $("updateNowBtn").textContent = "Update Now";
+      $("updateNowBtn").textContent = "Update now";
       $("updateLaterBtn").textContent = "Later";
     }
     $("versionText").textContent = "Version " + (s.version || "");
+    $("queueCount").textContent = s.queue_count + " in queue";
+    $("favCount").textContent = s.favorites_count + " favorites";
     $("statQueue").textContent = s.queue_count + "/" + s.queue_size;
     $("statLiked").textContent = s.liked;
     $("statFavorites").textContent = s.favorites_count;
-    $("feedbackHint").textContent = s.pending_feedback
+    const fh = $("feedbackHint");
+    fh.textContent = s.pending_feedback
       ? s.pending_feedback + " feedback waiting to send" : "";
-    $("queueHint").textContent = s.queue_count
-      ? s.queue_count + " ready" : "";
+    fh.style.display = s.pending_feedback ? "block" : "none";
     const thumbs = $("thumbs");
     thumbs.innerHTML = "";
     (s.queue || []).slice(0, 5).forEach((item) => {
@@ -515,8 +458,8 @@
       }
       thumbs.appendChild(div);
     });
-    $("queueEmpty").style.display = s.queue_count ? "none" : "block";
-    thumbs.style.display = s.queue_count ? "flex" : "none";
+    $("queueEmpty").style.display = s.queue_count ? "none" : "flex";
+    thumbs.style.display = s.queue_count ? "grid" : "none";
 
     const kw = $("keywords");
     kw.innerHTML = "";
@@ -544,7 +487,7 @@
     const bridge = api();
     if (!bridge) { toast("App bridge not ready yet.", true); return; }
     document.querySelectorAll("button").forEach((b) => { b.disabled = true; });
-    // Empty queue: Change Now / Not For Me fetch a fresh wallpaper
+    // Empty queue: Change now / Not for me fetch a fresh wallpaper
     // first (a few seconds) instead of erroring - say so while waiting.
     if ((method === "change_now" || method === "not_for_me") &&
         state && !state.queue_count) {
@@ -568,6 +511,17 @@
       if (state) $("openPinBtn").disabled = !state.current.pin_url;
     }
   }
+
+  function setSettings(open) {
+    $("settingsPanel").className = "settings" + (open ? " show" : "");
+    $("scrim").className = "scrim" + (open ? " show" : "");
+  }
+  $("settingsBtn").addEventListener("click", () => setSettings(true));
+  $("settingsClose").addEventListener("click", () => setSettings(false));
+  $("scrim").addEventListener("click", () => setSettings(false));
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") setSettings(false);
+  });
 
   document.querySelectorAll("[data-action]").forEach((btn) => {
     btn.addEventListener("click", () => call(btn.dataset.action));

@@ -7,7 +7,7 @@ local queue of 15, day/night brightness matching, a pre-logon
 (SYSTEM boot task) change so the new wallpaper is already there at
 sign-in, and Like / Keep / Not For Me taste feedback.
 
-Version **0.1.0**. Test builds use `-RS`-suffixed names (scheduled
+Version **0.2.0**. Test builds use `-RS`-suffixed names (scheduled
 tasks, Startup shortcut, install folder, bundle id) so they run
 side by side with the Python app without colliding. See
 `crates/core/src/names.rs`.
@@ -84,7 +84,7 @@ for the optional SYSTEM pre-logon task — declining leaves pre-logon
 OFF and the wallpaper changes just after logon instead):
 
 ```bat
-"Pinterest Wallpaper RS_0.1.0_x64-setup.exe" /S
+"Pinterest Wallpaper RS_0.2.0_x64-setup.exe" /S
 ```
 
 `/S` is the silent switch; without it you get the normal installer

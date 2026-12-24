@@ -92,7 +92,7 @@ fn hooks_never_delete_preserved_data() {
 fn tauri_config_is_per_user_quiet_with_real_pubkey() {
     let text = repo_file("src-tauri/tauri.conf.json");
     let config: serde_json::Value = serde_json::from_str(&text).unwrap();
-    assert_eq!(config["version"], "0.1.0");
+    assert_eq!(config["version"], "0.2.0");
     assert_eq!(config["productName"], "Pinterest Wallpaper RS");
     assert_eq!(config["identifier"], "app.pinterestwallpaper.rs");
     let bundle = &config["bundle"];
