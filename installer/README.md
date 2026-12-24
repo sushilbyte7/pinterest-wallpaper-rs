@@ -21,7 +21,7 @@ Configured in `src-tauri/tauri.conf.json`:
   fetches WebView2 on machines without it
 - `bundle.windows.nsis.installerHooks: ../installer/hooks.nsh`
 - `config.example.json` bundled as a resource next to the exe
-- Silent install: `Pinterest Wallpaper RS_0.2.0_x64-setup.exe /S`
+- Silent install: `Pinterest Wallpaper RS_0.2.1_x64-setup.exe /S`
 
 `hooks.nsh` POSTINSTALL, in order: seed blank `config.json` from
 `config.example.json` **only if absent** (existing config never

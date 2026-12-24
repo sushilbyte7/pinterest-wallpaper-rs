@@ -22,7 +22,7 @@ pub const CHECK_INTERVAL_SECS: f64 = 24.0 * 3600.0;
 /// repo exists (plan Steps 9-10): while unconfigured, checks are a
 /// safe no-op and never claim "you are on the latest version".
 /// No token: public repo, read-only (Python updater parity).
-pub const RELEASES_API_URL: &str = "https://example.invalid/pinterest-wallpaper-rs/releases/latest";
+pub const RELEASES_API_URL: &str = "https://api.github.com/repos/sushilbyte7/pinterest-wallpaper-rs/releases/latest";
 
 pub fn endpoint_configured() -> bool {
     !RELEASES_API_URL.contains("example.invalid")
@@ -445,13 +445,14 @@ mod tests {
             check_for_update_at(&paths, &offline, ENDPOINT, "1.1.1", 100.0, true),
             None
         );
-        // Placeholder endpoint: no network call at all.
+        // Configured endpoint: check runs and reports the update.
         let http = FakeHttp {
             body: Some(release_body("9.9.9")),
             calls: RefCell::new(0),
         };
-        assert_eq!(check_for_update(&paths, &http, "1.1.1", 200.0, true), None);
-        assert_eq!(*http.calls.borrow(), 0);
-        assert!(!endpoint_configured());
+        assert!(endpoint_configured());
+        let offer = check_for_update(&paths, &http, "1.1.1", 200.0, true);
+        assert_eq!(offer, Some("9.9.9".to_string()));
+        assert_eq!(*http.calls.borrow(), 1);
     }
 }

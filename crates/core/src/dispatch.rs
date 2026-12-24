@@ -492,10 +492,10 @@ mod tests {
     #[test]
     fn update_actions_with_pending_and_snooze() {
         let h = Harness::new();
-        // No endpoint configured in this build: honest message.
+        // Endpoint configured; offline fake -> latest-version message.
         let out = h.dispatch(TrayAction::CheckUpdate);
         assert!(out.ok);
-        assert!(out.message.contains("not configured"), "{}", out.message);
+        assert!(out.message.contains("latest version"), "{}", out.message);
 
         save_update_state(
             &h.paths,
