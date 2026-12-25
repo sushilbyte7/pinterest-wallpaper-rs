@@ -22,7 +22,8 @@ pub const CHECK_INTERVAL_SECS: f64 = 24.0 * 3600.0;
 /// repo exists (plan Steps 9-10): while unconfigured, checks are a
 /// safe no-op and never claim "you are on the latest version".
 /// No token: public repo, read-only (Python updater parity).
-pub const RELEASES_API_URL: &str = "https://api.github.com/repos/sushilbyte7/pinterest-wallpaper-rs/releases/latest";
+pub const RELEASES_API_URL: &str =
+    "https://api.github.com/repos/sushilbyte7/pinterest-wallpaper-rs/releases/latest";
 
 pub fn endpoint_configured() -> bool {
     !RELEASES_API_URL.contains("example.invalid")
@@ -252,7 +253,10 @@ pub fn check_for_update_detailed_at(
     }
     let headers = vec![
         ("User-Agent".to_string(), USER_AGENT.to_string()),
-        ("Accept".to_string(), "application/vnd.github+json".to_string()),
+        (
+            "Accept".to_string(),
+            "application/vnd.github+json".to_string(),
+        ),
     ];
     let fetched = http
         .get(endpoint, &headers, 1024 * 1024, Duration::from_secs(15))

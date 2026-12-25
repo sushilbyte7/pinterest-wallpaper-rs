@@ -200,8 +200,7 @@ pub fn build_tray(app: &AppHandle, state: Arc<AppState>) -> tauri::Result<()> {
     let menu = build_menu(app, &state.runtime)?;
     // Own purple artwork, embedded so the tray never depends on
     // bundle icon resolution (Python make_icon_image parity).
-    let icon =
-        tauri::image::Image::from_bytes(include_bytes!("../icons/app-icon.png"))?;
+    let icon = tauri::image::Image::from_bytes(include_bytes!("../icons/app-icon.png"))?;
     let state_for_menu = Arc::clone(&state);
     let state_for_click = Arc::clone(&state);
     TrayIconBuilder::with_id(TRAY_ID)

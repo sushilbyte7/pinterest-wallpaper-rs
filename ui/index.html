@@ -45,7 +45,7 @@
   .bg .shade { position: absolute; inset: 0;
     background: linear-gradient(180deg, rgba(8,9,13,.28) 0%, transparent 26%,
                 transparent 52%, rgba(8,9,13,.42) 100%); }
-  .bg.empty img { display: none; }
+  .bg.empty img, .bg img:not([src]) { display: none; }
   .bg.empty { background:
     radial-gradient(760px 480px at 18% -8%, rgba(109,74,255,.30), transparent 62%),
     radial-gradient(640px 440px at 104% 10%, rgba(56,130,246,.16), transparent 60%),
@@ -385,6 +385,55 @@
   const $ = (id) => document.getElementById(id);
   let state = null;
   let toastTimer = null;
+  // RAM: decoded images are the app's biggest memory. Thumbnails
+  // load only while the panel/window is visible (deferred to idle
+  // after first paint), and BOTH the hero wallpaper and the
+  // thumbnails are released when the window goes to background
+  // (minimized / hidden to tray). Returning re-fetches state, so
+  // the look is identical - only the hidden-state RAM drops.
+  let imagesReleased = false;
+  let thumbLoadTimer = null;
+
+  function loadThumbs() {
+    if (document.hidden || imagesReleased || !state) return;
+    const items = (state.queue || []).slice(0, 5);
+    document.querySelectorAll("#thumbs .thumb").forEach((div, i) => {
+      const item = items[i];
+      if (!item || !item.thumb || div.querySelector("img")) return;
+      const img = document.createElement("img");
+      img.src = item.thumb; img.alt = item.category || "";
+      div.insertBefore(img, div.firstChild);
+    });
+  }
+  function scheduleThumbs() {
+    clearTimeout(thumbLoadTimer);
+    // Panel is on screen: load thumbs at idle so first paint and
+    // the hero never wait on them.
+    thumbLoadTimer = setTimeout(loadThumbs, 60);
+  }
+  function releaseImages() {
+    if (imagesReleased) return;
+    imagesReleased = true;
+    clearTimeout(thumbLoadTimer);
+    const hero = $("heroImg");
+    hero.removeAttribute("src");
+    document.querySelectorAll("#thumbs .thumb img")
+      .forEach((img) => img.remove());
+    // Drop the base64 payloads too, not just the decoded bitmaps.
+    if (state) {
+      if (state.current) state.current.preview = "";
+      (state.queue || []).forEach((item) => { item.thumb = ""; });
+    }
+  }
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) {
+      releaseImages();
+    } else if (imagesReleased) {
+      imagesReleased = false;
+      init(); // reload hero + thumbs fresh from Rust state
+    }
+  });
+  window.addEventListener("pagehide", releaseImages);
 
   function toast(message, isError, durationMs) {
     const el = $("toast");
@@ -437,7 +486,9 @@
     state = s;
     const cur = s.current || {};
     $("bg").className = "bg" + (cur.preview ? "" : " empty");
-    if (cur.preview) $("heroImg").src = cur.preview;
+    if (cur.preview && !document.hidden && !imagesReleased) {
+      $("heroImg").src = cur.preview;
+    }
     $("categoryTitle").textContent = cur.has_wallpaper
       ? (cur.category || "Curated wallpaper") : "No wallpaper yet";
     // Status pill: rotation state + when the next change can happen.
@@ -498,11 +549,8 @@
     (s.queue || []).slice(0, 5).forEach((item) => {
       const div = document.createElement("div");
       div.className = "thumb";
-      if (item.thumb) {
-        const img = document.createElement("img");
-        img.src = item.thumb; img.alt = item.category || "";
-        div.appendChild(img);
-      }
+      // No <img> yet: thumbnails load only while the panel is
+      // visible, deferred via scheduleThumbs() below.
       if (item.category) {
         const span = document.createElement("span");
         span.textContent = item.category;
@@ -512,6 +560,7 @@
     });
     $("queueEmpty").style.display = s.queue_count ? "none" : "flex";
     thumbs.style.display = s.queue_count ? "grid" : "none";
+    if (!document.hidden && !imagesReleased) scheduleThumbs();
 
     const kw = $("keywords");
     kw.innerHTML = "";

@@ -148,10 +148,7 @@ pub fn update_now(app: &AppHandle, runtime: &Arc<Runtime>) -> (bool, String) {
             ),
         );
     }
-    let _ = app.emit(
-        "update-progress",
-        serde_json::json!({"stage": "checking"}),
-    );
+    let _ = app.emit("update-progress", serde_json::json!({"stage": "checking"}));
     let mut backend = PluginBackend {
         app: app.clone(),
         log: Arc::clone(&runtime.log),
