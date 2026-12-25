@@ -65,7 +65,7 @@ jobs:
           setup=$(find target -path '*bundle/nsis/*-setup.exe' | head -n1)
           sig="${setup}.sig"
           test -f "$setup" && test -f "$sig"
-          name=$(basename "$setup")
+          name=$(basename "$setup" | tr " " ".")
           url="https://github.com/${REPO}/releases/download/${TAG}/${name}"
           python3 scripts/make-latest-json.py \
             --version "$version" --url "$url" \
