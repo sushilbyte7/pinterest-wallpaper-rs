@@ -11,7 +11,7 @@
   @font-face { font-family: "Space Grotesk"; src: url("fonts/space-grotesk-variable.woff2") format("woff2-variations"); font-weight: 300 700; font-display: swap; }
   @font-face { font-family: "Inter"; src: url("fonts/inter-variable.woff2") format("woff2-variations"); font-weight: 100 900; font-display: swap; }
 
-  :root {
+  :root { color-scheme: dark;
     --text: #f4f5f8;
     --muted: rgba(244,245,248,.68);
     --faint: rgba(244,245,248,.45);
@@ -165,16 +165,23 @@
   .keywords { display: flex; flex-wrap: wrap; gap: 7px; }
   .kw { display: inline-flex; align-items: center; gap: 6px; padding: 5px 5px 5px 11px;
     border-radius: 999px; background: rgba(109,74,255,.18);
-    border: 1px solid rgba(109,74,255,.45); font-size: 12.5px; font-weight: 600;
+    border: 1px solid rgba(109,74,255,.45); font-size: 12.5px; font-weight: 600; }
   .kw button { width: 18px; height: 18px; border-radius: 50%; display: grid; place-items: center;
     background: rgba(255,255,255,.12); color: #fff; font-size: 12px; line-height: 1; }
   .kw button:hover { background: rgba(251,113,133,.55); }
   .kw-add { display: flex; gap: 8px; margin-top: 10px; }
-  input[type="text"], input[type="number"] {
+  input[type="text"], input[type="number"], select {
     font-family: var(--font-body); font-size: 14px; font-weight: 500; color: var(--text);
     background: rgba(255,255,255,.06); border: 1px solid var(--border);
     border-radius: 12px; padding: 10px 13px; outline: none; width: 100%;
-    transition: border-color .15s ease, box-shadow .15s ease; }
+    appearance: none; -webkit-appearance: none; color-scheme: dark;
+    transition: border-color .15s ease, box-shadow .15s ease, background .15s ease; }
+  input[type="text"]:hover, input[type="number"]:hover, select:hover {
+    background: rgba(255,255,255,.09); border-color: rgba(255,255,255,.24); }
+  input[type="number"] { -moz-appearance: textfield; }
+  input[type="number"]::-webkit-outer-spin-button,
+  input[type="number"]::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+  .switch input:focus-visible + .track { outline: 2px solid var(--accent-hover); outline-offset: 2px; }
   input:focus { border-color: rgba(109,74,255,.75); box-shadow: 0 0 0 3px rgba(109,74,255,.24); }
   input::placeholder { color: var(--faint); }
   .kw-add .btn { flex: none; padding: 10px 16px; }
@@ -205,6 +212,23 @@
   .update-box p { font-size: 13.5px; font-weight: 600; color: #bae6fd; line-height: 1.45; }
   .update-box .row { display: flex; gap: 8px; margin-top: 12px; }
   .update-box .btn { flex: 1; padding: 10px 14px; font-size: 13.5px; }
+  .update-status { display: none; margin-top: 12px; font-size: 13px; font-weight: 600;
+    color: var(--muted); line-height: 1.45; align-items: center; gap: 9px; }
+  .update-status.show { display: flex; }
+  .update-status.ok { color: #6ee7b7; }
+  .update-status.err { color: #fda4af; }
+  .spinner { width: 15px; height: 15px; flex: none; border-radius: 50%;
+    border: 2px solid rgba(255,255,255,.22); border-top-color: #7dd3fc;
+    animation: spin .7s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .progress { display: none; margin-top: 12px; height: 8px; border-radius: 999px;
+    background: rgba(255,255,255,.10); overflow: hidden; }
+  .progress.show { display: block; }
+  .progress > div { height: 100%; width: 0%; border-radius: 999px;
+    background: linear-gradient(90deg, var(--accent), #38bdf8);
+    transition: width .25s ease; }
+  .update-notes { font-size: 12.5px; color: var(--muted); margin-top: 7px;
+    line-height: 1.5; white-space: pre-line; max-height: 96px; overflow-y: auto; }
   .version-row { display: flex; align-items: center; gap: 10px; margin-top: 14px; }
   .version-row .note { margin: 0; }
   .version-row .btn { margin-left: auto; padding: 8px 14px; font-size: 13px; }
@@ -340,11 +364,14 @@
     <h3>Updates</h3>
     <div class="update-box" id="updateBox">
       <p id="updateText">Update available</p>
+      <p class="update-notes" id="updateNotes" style="display:none"></p>
+      <div class="progress" id="updateProgress"><div id="updateProgressBar"></div></div>
       <div class="row">
         <button class="btn" id="updateLaterBtn">Later</button>
         <button class="btn btn-primary" id="updateNowBtn">Update now</button>
       </div>
     </div>
+    <div class="update-status" id="updateStatus"></div>
     <div class="version-row">
       <p class="note" id="versionText">Version</p>
       <button class="btn" id="checkUpdateBtn">Check for updates</button>
@@ -366,6 +393,27 @@
     clearTimeout(toastTimer);
     toastTimer = setTimeout(() => { el.className = "toast"; },
       durationMs || 3600);
+  }
+
+  // Staged update status (Ghost Downloader pattern): every stage is
+  // visible in Settings - checking / latest / available / downloading
+  // with % / installing / error with retry - never a silent click.
+  function setUpdateStatus(kind, text) {
+    const el = $("updateStatus");
+    el.className = "update-status show" + (kind ? " " + kind : "");
+    el.innerHTML = "";
+    if (kind === "checking") {
+      const sp = document.createElement("span"); sp.className = "spinner";
+      el.appendChild(sp);
+    }
+    el.appendChild(document.createTextNode(text));
+  }
+  function setProgress(pct) {
+    const wrap = $("updateProgress");
+    if (pct === null || pct === undefined) { wrap.className = "progress"; return; }
+    wrap.className = "progress show";
+    $("updateProgressBar").style.width =
+      Math.max(0, Math.min(100, pct)) + "%";
   }
 
   function api() {
@@ -431,6 +479,10 @@
       $("updateNowBtn").textContent = "Update now";
       $("updateLaterBtn").textContent = "Later";
     }
+    const notes = $("updateNotes");
+    const noteText = (s.update && s.update.notes) || "";
+    notes.textContent = noteText;
+    notes.style.display = noteText && !s.update_error ? "block" : "none";
     $("versionText").textContent = "Version " + (s.version || "");
     $("queueCount").textContent = s.queue_count + " in queue";
     $("favCount").textContent = s.favorites_count + " favorites";
@@ -493,7 +545,13 @@
         state && !state.queue_count) {
       toast("Fetching a fresh wallpaper...", false, 60000);
     }
+    if (method === "check_update") {
+      setUpdateStatus("checking", "Checking for updates...");
+      $("checkUpdateBtn").textContent = "Checking...";
+    }
     if (method === "update_now") {
+      setProgress(0);
+      setUpdateStatus("checking", "Downloading update...");
       toast("Downloading update...", false, 120000);
     }
     if (method === "rollback_update") {
@@ -504,10 +562,29 @@
         ? await bridge[method]() : await bridge[method](arg);
       if (result && result.state) render(result.state);
       if (result && result.message) toast(result.message, !result.ok);
+      if (method === "check_update" && result) {
+        if (!result.ok) {
+          setUpdateStatus("err", result.message + " Tap Check for updates to retry.");
+        } else if (result.state && result.state.update) {
+          setUpdateStatus("", "Update available: v" + result.state.update.version);
+        } else {
+          setUpdateStatus("ok", result.message ||
+            ("You are on the latest version (v" + (state && state.version) + ")."));
+        }
+      }
+      if (method === "update_now" && result && !result.ok) {
+        setProgress(null);
+        setUpdateStatus("err", result.message + " Tap Update now to retry.");
+      }
     } catch (err) {
       toast("Something went wrong: " + err, true);
+      if (method === "check_update" || method === "update_now") {
+        setProgress(null);
+        setUpdateStatus("err", "Update failed: " + err + " Tap to retry.");
+      }
     } finally {
       document.querySelectorAll("button").forEach((b) => { b.disabled = false; });
+      $("checkUpdateBtn").textContent = "Check for updates";
       if (state) $("openPinBtn").disabled = !state.current.pin_url;
     }
   }
@@ -544,10 +621,20 @@
     $("kwInput").value = "";
     call("add_keyword", word);
   }
+  function refreshDirty() {
+    if (!state) return;
+    const dirty =
+      Number($("intervalInput").value) !== Number(state.min_change_interval_hours) ||
+      $("dayNightToggle").checked !== !!state.day_night_enabled ||
+      Number($("dayStartInput").value) !== Number(state.day_start_hour) ||
+      Number($("nightStartInput").value) !== Number(state.night_start_hour);
+    $("dirtyFlag").className = "dirty" + (dirty ? " show" : "");
+  }
   ["intervalInput", "dayNightToggle", "dayStartInput", "nightStartInput"]
-    .forEach((id) => $(id).addEventListener("input", () => {
-      $("dirtyFlag").className = "dirty show";
-    }));
+    .forEach((id) => {
+      $(id).addEventListener("input", refreshDirty);
+      $(id).addEventListener("change", refreshDirty);
+    });
   $("saveBtn").addEventListener("click", () => {
     call("save_settings", {
       min_change_interval_hours: $("intervalInput").value,
@@ -556,6 +643,30 @@
       night_start_hour: $("nightStartInput").value,
     });
   });
+
+  // Download progress events emitted by the Rust updater.
+  (function listenProgress() {
+    const ev = window.__TAURI__ && window.__TAURI__.event;
+    if (!ev || !ev.listen) return;
+    ev.listen("update-progress", (e) => {
+      const d = e.payload || {};
+      if (d.stage === "downloading") {
+        if (typeof d.percent === "number") {
+          setProgress(d.percent);
+          setUpdateStatus("checking",
+            "Downloading update... " + Math.round(d.percent) + "%");
+        } else {
+          setUpdateStatus("checking", "Downloading update...");
+        }
+      } else if (d.stage === "installing") {
+        setProgress(100);
+        setUpdateStatus("checking",
+          "Installing update... the app will restart itself.");
+      } else if (d.stage === "checking") {
+        setUpdateStatus("checking", "Checking for updates...");
+      }
+    }).catch(() => {});
+  })();
 
   async function init() {
     const bridge = api();

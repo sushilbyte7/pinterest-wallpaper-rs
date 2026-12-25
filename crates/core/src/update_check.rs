@@ -220,6 +220,68 @@ pub fn check_for_update_at(
     pending_version(&state, current_version)
 }
 
+/// Detailed result of a manual check, so the UI can honestly show
+/// "latest" vs "available" vs "could not check" (a failed fetch must
+/// never read as "you are on the latest version").
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum CheckOutcome {
+    Available(String),
+    Latest,
+    Failed,
+}
+
+pub fn check_for_update_detailed(
+    paths: &AppPaths,
+    http: &dyn HttpClient,
+    current_version: &str,
+    now_epoch: f64,
+) -> CheckOutcome {
+    check_for_update_detailed_at(paths, http, RELEASES_API_URL, current_version, now_epoch)
+}
+
+pub fn check_for_update_detailed_at(
+    paths: &AppPaths,
+    http: &dyn HttpClient,
+    endpoint: &str,
+    current_version: &str,
+    now_epoch: f64,
+) -> CheckOutcome {
+    let mut state = load_update_state(paths);
+    if endpoint.contains("example.invalid") || !url_allowed(endpoint) {
+        return CheckOutcome::Failed;
+    }
+    let headers = vec![
+        ("User-Agent".to_string(), USER_AGENT.to_string()),
+        ("Accept".to_string(), "application/vnd.github+json".to_string()),
+    ];
+    let fetched = http
+        .get(endpoint, &headers, 1024 * 1024, Duration::from_secs(15))
+        .ok()
+        .filter(|r| r.is_success())
+        .and_then(|r| serde_json::from_slice::<Value>(&r.body).ok())
+        .and_then(|payload| parse_release(&payload));
+    match fetched {
+        Some(available) => {
+            let keep = if is_newer(&available.version, current_version) {
+                Some(available)
+            } else {
+                None
+            };
+            record_check(&mut state, now_epoch, keep);
+            let _ = save_update_state(paths, &state);
+            match pending_version(&state, current_version) {
+                Some(v) => CheckOutcome::Available(v),
+                None => CheckOutcome::Latest,
+            }
+        }
+        None => {
+            state.last_check = Some(now_epoch);
+            let _ = save_update_state(paths, &state);
+            CheckOutcome::Failed
+        }
+    }
+}
+
 /// Snooze the currently pending version, if any. Returns it.
 pub fn snooze_pending(paths: &AppPaths, current_version: &str) -> Option<String> {
     let mut state = load_update_state(paths);

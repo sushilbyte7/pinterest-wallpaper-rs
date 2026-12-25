@@ -2643,7 +2643,7 @@ checksum = "f120c8d5021b34abd2f2ffd7ee96687cbcd6c54a3e68d86b6169f4a5cd480ffe"
 
 [[package]]
 name = "pinterest-wallpaper-rs"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "chrono",
  "rand 0.8.8",
@@ -4501,7 +4501,7 @@ dependencies = [
 
 [[package]]
 name = "wallpaper-core"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "chrono",
  "image",
@@ -4517,7 +4517,7 @@ dependencies = [
 
 [[package]]
 name = "wallpaper-win"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "wallpaper-core",
  "windows",

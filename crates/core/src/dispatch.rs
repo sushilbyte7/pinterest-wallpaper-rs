@@ -254,25 +254,27 @@ fn latest_message(deps: &DispatchDeps) -> DispatchOutcome {
     }
 }
 
-fn check_update_message(deps: &DispatchDeps, force: bool) -> DispatchOutcome {
-    let pending = update_check::check_for_update(
+fn check_update_message(deps: &DispatchDeps, _force: bool) -> DispatchOutcome {
+    use update_check::CheckOutcome;
+    match update_check::check_for_update_detailed(
         deps.ctx.paths,
         deps.ctx.http,
         deps.version,
         deps.now_epoch,
-        force,
-    );
-    match pending {
-        Some(version) => DispatchOutcome::new(
+    ) {
+        CheckOutcome::Available(version) => DispatchOutcome::new(
             true,
             format!(
                 "Update available: v{version} (installed v{}). \
-                 Use 'Update Available' in this menu or the app banner \
-                 to install it.",
+                 Open Settings > Updates and tap Update now to install it.",
                 deps.version
             ),
         ),
-        None => latest_message(deps),
+        CheckOutcome::Latest => latest_message(deps),
+        CheckOutcome::Failed => DispatchOutcome::new(
+            false,
+            "Could not check for updates. Check your internet connection.",
+        ),
     }
 }
 
@@ -492,10 +494,10 @@ mod tests {
     #[test]
     fn update_actions_with_pending_and_snooze() {
         let h = Harness::new();
-        // Endpoint configured; offline fake -> latest-version message.
+        // Offline check must never claim "latest version".
         let out = h.dispatch(TrayAction::CheckUpdate);
-        assert!(out.ok);
-        assert!(out.message.contains("latest version"), "{}", out.message);
+        assert!(!out.ok);
+        assert!(out.message.contains("Could not check"), "{}", out.message);
 
         save_update_state(
             &h.paths,
@@ -508,8 +510,10 @@ mod tests {
             },
         )
         .unwrap();
+        // Still offline: honest failure, pending update kept in state.
         let out = h.dispatch(TrayAction::CheckUpdate);
-        assert!(out.message.contains("Update available: v0.2.0"));
+        assert!(!out.ok);
+        assert!(out.message.contains("Could not check"), "{}", out.message);
 
         let out = h.dispatch(TrayAction::Update);
         assert!(out.ok);

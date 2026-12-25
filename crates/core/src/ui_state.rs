@@ -6,7 +6,7 @@
 
 use crate::apply::{is_paused, last_changed_at, next_eligible_at};
 use crate::config::Config;
-use crate::data::{load_current, load_queue};
+use crate::data::{load_current, load_queue, load_update_state};
 use crate::feedback::feedback_counts;
 use crate::image_ops::image_data_uri;
 use crate::paths::AppPaths;
@@ -81,7 +81,11 @@ pub fn build_state(
     let eligible = next_eligible_at(cfg, last, now);
     let counts = feedback_counts(paths);
     let (pending, update_error, rollback_available) = banner_state(paths, version);
-    let update = pending.map(|v| json!({"version": v}));
+    let notes = load_update_state(paths)
+        .available
+        .map(|a| a.notes)
+        .unwrap_or_default();
+    let update = pending.map(|v| json!({"version": v, "notes": notes}));
 
     json!({
         "current": {
@@ -255,7 +259,7 @@ mod tests {
         assert_eq!(state["next_eligible"], json!("23 Dec, 15:00"));
         assert_eq!(state["feed_configured"], json!(false));
         assert_eq!(state["version"], json!("0.1.0"));
-        assert_eq!(state["update"], json!({"version": "0.2.0"}));
+        assert_eq!(state["update"], json!({"version": "0.2.0", "notes": ""}));
         assert_eq!(state["update_error"], Value::Null);
         assert_eq!(state["rollback_available"], json!(false));
     }

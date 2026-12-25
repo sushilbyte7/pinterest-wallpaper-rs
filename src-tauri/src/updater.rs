@@ -20,7 +20,7 @@
 
 use crate::runtime::{now, Runtime};
 use std::sync::Arc;
-use tauri::AppHandle;
+use tauri::{AppHandle, Emitter};
 use tauri_plugin_updater::{Update, UpdaterExt};
 use wallpaper_core::child::RealRunner;
 use wallpaper_core::update_check::endpoint_configured;
@@ -62,12 +62,17 @@ impl UpdateBackend for PluginBackend {
     }
 
     fn download(&mut self, _offer: &UpdateOffer) -> Result<Vec<u8>, BackendError> {
+        let _ = self.app.emit(
+            "update-progress",
+            serde_json::json!({"stage": "downloading", "percent": 0}),
+        );
         let Some(update) = self.update.clone() else {
             return Err(BackendError::Download(
                 "no checked update to download".into(),
             ));
         };
         let log = Arc::clone(&self.log);
+        let app = self.app.clone();
         let mut downloaded: usize = 0;
         let mut last_logged: usize = 0;
         let result = tauri::async_runtime::block_on(async move {
@@ -75,6 +80,18 @@ impl UpdateBackend for PluginBackend {
                 .download(
                     |chunk, total| {
                         downloaded += chunk;
+                        let percent = total
+                            .filter(|t| *t > 0)
+                            .map(|t| downloaded as f64 * 100.0 / t as f64);
+                        let _ = app.emit(
+                            "update-progress",
+                            serde_json::json!({
+                                "stage": "downloading",
+                                "percent": percent,
+                                "downloaded": downloaded,
+                                "total": total,
+                            }),
+                        );
                         if downloaded - last_logged >= 1024 * 1024 {
                             last_logged = downloaded;
                             log.info(&format!(
@@ -95,6 +112,10 @@ impl UpdateBackend for PluginBackend {
     }
 
     fn install(&mut self, _offer: &UpdateOffer, bytes: &[u8]) -> Result<(), BackendError> {
+        let _ = self.app.emit(
+            "update-progress",
+            serde_json::json!({"stage": "installing", "percent": 100}),
+        );
         let Some(update) = self.update.clone() else {
             return Err(BackendError::Install("no checked update to install".into()));
         };
@@ -127,6 +148,10 @@ pub fn update_now(app: &AppHandle, runtime: &Arc<Runtime>) -> (bool, String) {
             ),
         );
     }
+    let _ = app.emit(
+        "update-progress",
+        serde_json::json!({"stage": "checking"}),
+    );
     let mut backend = PluginBackend {
         app: app.clone(),
         log: Arc::clone(&runtime.log),
