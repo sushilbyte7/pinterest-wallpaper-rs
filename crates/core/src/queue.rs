@@ -132,6 +132,7 @@ pub fn refill_reuse_one(
     refill_inner(paths, cfg, http, rng, sleeper, Some(1), now, true)
 }
 
+#[allow(clippy::too_many_arguments)] // injected deps, like ActionContext
 fn refill_inner(
     paths: &AppPaths,
     cfg: &Config,
