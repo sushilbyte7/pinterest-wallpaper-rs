@@ -252,8 +252,13 @@ fn due_and_signed_out_changes_and_logon_noops() {
     assert!(h.preapply_ok(boot, Some(false)).changed()); // bbb pre-set
     assert_eq!(h.current_id(), "bbb");
     assert!(
-        !h.paths.queue_dir().join("wp-aaa.jpg").exists(),
-        "previous file deleted after preapply"
+        h.paths.queue_dir().join("wp-aaa.jpg").exists(),
+        "replaced wallpaper kept as Previous after preapply"
+    );
+    assert_eq!(
+        crate::data::load_previous(&h.paths).unwrap().id,
+        "aaa",
+        "Previous brings back the pre-preapply wallpaper"
     );
     assert!(load_queue(&h.paths).is_empty());
     // icacls re-grant ran after the change (SYSTEM-written data).

@@ -20,7 +20,7 @@ cd "$SRC"
 git ls-files -co --exclude-standard | grep -v '^Cargo.lock$' | tar -cf - -T - | (cd "$DST" && tar -xf -)
 cd "$DST"
 python3 - <<'PYEOF'
-for path in ["Cargo.toml", "crates/core/Cargo.toml", "crates/app/Cargo.toml"]:
+for path in ["Cargo.toml", "crates/core/Cargo.toml", "src-tauri/Cargo.toml"]:
     s = open(path).read()
     s = "\n".join(
         l for l in s.splitlines()
@@ -63,13 +63,13 @@ open(p, "w").write(s[:start] + stub + s[end:])
 # Stub the plugin adapter with the same public API (the real
 # tauri-plugin-updater wiring is in the repo; this harness only
 # type-checks tray/window/commands against Tauri 2.x).
-main = open("crates/app/src/main.rs").read()
+main = open("src-tauri/src/main.rs").read()
 main = main.replace(
     ".plugin(tauri_plugin_updater::Builder::new().build())",
     "// updater plugin stubbed out in appcheck harness copy",
 )
-open("crates/app/src/main.rs", "w").write(main)
-open("crates/app/src/updater.rs", "w").write('''//! STUB in the Windows type-check harness copy; the real
+open("src-tauri/src/main.rs", "w").write(main)
+open("src-tauri/src/updater.rs", "w").write('''//! STUB in the Windows type-check harness copy; the real
 //! tauri-plugin-updater adapter is in the repo.
 use crate::runtime::Runtime;
 use std::sync::Arc;

@@ -72,6 +72,9 @@ hours, taste keywords, queue size) are in the app window and in
   brightness never blocks a change).
 - **Like** = feedback only. **Keep** = save to `Favorites\` +
   pause rotation. **Not For Me** = block forever + replace now.
+- **Previous** = bring back the wallpaper that was just replaced
+  (press again to toggle back). Clicking any queued thumbnail
+  sets that wallpaper immediately.
 - Closing the app window destroys its WebView; the tray keeps
   running small. Exit from the tray stops only the tray —
   scheduled apply/refill keep running. No desktop shortcuts, ever.

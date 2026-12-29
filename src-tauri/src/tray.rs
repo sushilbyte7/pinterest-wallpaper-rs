@@ -63,6 +63,7 @@ fn build_menu(app: &AppHandle, runtime: &Runtime) -> tauri::Result<Menu<tauri::W
         pending.as_deref(),
         update_error.is_some(),
         rollback_available,
+        wallpaper_core::data::has_previous(&runtime.paths),
     );
     let mut builder = MenuBuilder::new(app);
     for entry in &spec {

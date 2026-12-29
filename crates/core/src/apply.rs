@@ -6,13 +6,14 @@
 //! Rules: automatic change only at startup, minimum interval
 //! (default 6 h) between automatic changes, paused wins over
 //! everything unless forced, day/night brightness preference with
-//! fallback (never blocks), used file deleted only AFTER the new
+//! fallback (never blocks), the replaced wallpaper is kept as the
+//! single Previous (older Previous deleted) only AFTER the new
 //! wallpaper is set successfully, history prevents repeats.
 
 use crate::config::Config;
 use crate::data::{
-    load_current, load_history, load_queue, load_state, save_current, save_history, save_queue,
-    save_state,
+    clear_previous, load_current, load_history, load_previous, load_queue, load_state,
+    save_current, save_history, save_previous, save_queue, save_state,
 };
 use crate::image_ops::average_luminance;
 use crate::lock;
@@ -167,6 +168,10 @@ pub struct ApplyOptions {
     pub force: bool,
     /// Startup/logon path: respect the minimum interval.
     pub respect_interval: bool,
+    /// Keep the replaced wallpaper as the one Previous can bring
+    /// back. False only for Not For Me: a blocked wallpaper must
+    /// never come back, not even via Previous.
+    pub keep_previous: bool,
 }
 
 impl ApplyOptions {
@@ -174,19 +179,29 @@ impl ApplyOptions {
         Self {
             force: false,
             respect_interval: true,
+            keep_previous: true,
         }
     }
     pub fn manual() -> Self {
         Self {
             force: true,
             respect_interval: false,
+            keep_previous: true,
+        }
+    }
+    /// Not For Me replacement: the blocked wallpaper is deleted,
+    /// never kept as Previous.
+    pub fn manual_without_previous() -> Self {
+        Self {
+            keep_previous: false,
+            ..Self::manual()
         }
     }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ApplyOutcome {
-    /// New wallpaper set; previous file deleted, history recorded.
+    /// New wallpaper set; replaced one kept as Previous, history recorded.
     Changed { file: String, id: String },
     /// Kept wallpaper: rotation paused.
     Paused,
@@ -206,11 +221,155 @@ impl ApplyOutcome {
     }
 }
 
-fn record_last_changed(paths: &AppPaths, now: DateTime<FixedOffset>) {
+pub(crate) fn record_last_changed(paths: &AppPaths, now: DateTime<FixedOffset>) {
     // Caller holds the lock.
     let mut state: State = load_state(paths);
     state.last_changed_at = Some(now.to_rfc3339_opts(chrono::SecondsFormat::Secs, false));
     let _ = save_state(paths, &state);
+}
+
+fn plain_file_name(file: &str) -> String {
+    Path::new(file)
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default()
+}
+
+/// Rotate the replaced wallpaper into the single Previous slot
+/// (caller holds the lock). The older Previous file is deleted;
+/// the replaced file is kept. With `keep_previous` false (Not For
+/// Me) the replaced file is deleted instead and a Previous entry
+/// pointing at that same wallpaper is cleared, so a blocked
+/// wallpaper can never come back via Previous.
+fn rotate_previous(
+    paths: &AppPaths,
+    replaced: Option<Current>,
+    new_file: &str,
+    keep_previous: bool,
+) {
+    let Some(replaced) = replaced else { return };
+    let replaced_name = plain_file_name(&replaced.file);
+    if replaced_name.is_empty() || replaced_name == plain_file_name(new_file) {
+        return;
+    }
+    let old_previous = load_previous(paths);
+    if keep_previous && paths.queue_dir().join(&replaced_name).exists() {
+        if let Some(old) = &old_previous {
+            let old_name = plain_file_name(&old.file);
+            if !old_name.is_empty() && old_name != replaced_name {
+                let _ = std::fs::remove_file(paths.queue_dir().join(old_name));
+            }
+        }
+        let _ = save_previous(paths, &replaced);
+    } else {
+        let _ = std::fs::remove_file(paths.queue_dir().join(&replaced_name));
+        if let Some(old) = &old_previous {
+            if plain_file_name(&old.file) == replaced_name
+                || (!replaced.id.is_empty() && old.id == replaced.id)
+            {
+                clear_previous(paths);
+            }
+        }
+    }
+}
+
+/// Bookkeeping after the setter succeeded (shared by apply_next and
+/// apply_queue_item): current, timer, history, Previous rotation.
+fn finish_change(
+    paths: &AppPaths,
+    cfg: &Config,
+    item: &QueueItem,
+    replaced: Option<Current>,
+    keep_previous: bool,
+    now: DateTime<FixedOffset>,
+) {
+    if let Ok(_guard) = lock::acquire(&paths.lock(), lock::DEFAULT_TIMEOUT) {
+        let pin_url = if !item.pin_url.is_empty() {
+            item.pin_url.clone()
+        } else if !item.pin_id.is_empty() {
+            format!("https://www.pinterest.com/pin/{}/", item.pin_id)
+        } else {
+            String::new()
+        };
+        let current = Current {
+            file: item.file.clone(),
+            id: if item.id.is_empty() {
+                item.key.clone()
+            } else {
+                item.id.clone()
+            },
+            key: item.key.clone(),
+            pin_id: item.pin_id.clone(),
+            pin_url,
+            category: item.category.clone(),
+            tags: item.tags.iter().take(20).cloned().collect(),
+            luminance: item.luminance,
+            source: item.source.clone(),
+            set_at: now.format("%Y-%m-%d %H:%M:%S").to_string(),
+            extra: Default::default(),
+        };
+        let _ = save_current(paths, &current);
+        record_last_changed(paths, now);
+        let mut history = load_history(paths);
+        if !history.contains(&item.key) {
+            history.push(item.key.clone());
+        }
+        let limit = cfg.history_limit.max(1) as usize;
+        if history.len() > limit {
+            let excess = history.len() - limit;
+            history.drain(..excess);
+        }
+        let _ = save_history(paths, &history);
+        rotate_previous(paths, replaced, &item.file, keep_previous);
+    }
+}
+
+/// Set one specific queued wallpaper right now (thumbnail click in
+/// the app window). Removes exactly that item from the queue, the
+/// replaced current becomes Previous, timer resets. Manual action:
+/// pause/interval do not block it. Unknown id / vanished file /
+/// setter failure leave current and queue untouched (the item is
+/// put back where it was on setter failure).
+pub fn apply_queue_item(
+    paths: &AppPaths,
+    cfg: &Config,
+    setter: &dyn WallpaperSetter,
+    item_id: &str,
+    now: DateTime<FixedOffset>,
+) -> ApplyOutcome {
+    let (item, index, replaced) = {
+        let Ok(_guard) = lock::acquire(&paths.lock(), lock::DEFAULT_TIMEOUT) else {
+            return ApplyOutcome::LockFailed;
+        };
+        let mut queue = load_queue(paths);
+        let Some(index) = queue
+            .iter()
+            .position(|i| i.id == item_id || i.key == item_id)
+        else {
+            return ApplyOutcome::QueueEmpty;
+        };
+        let item = queue.remove(index);
+        if save_queue(paths, &queue).is_err() {
+            return ApplyOutcome::LockFailed;
+        }
+        (item, index, load_current(paths))
+    };
+    let new_file = paths.queue_dir().join(&item.file);
+    if !new_file.exists() || !setter.set_wallpaper(&new_file) {
+        if let Ok(_guard) = lock::acquire(&paths.lock(), lock::DEFAULT_TIMEOUT) {
+            let mut queue = load_queue(paths);
+            if !queue.iter().any(|i| i.key == item.key) {
+                queue.insert(index.min(queue.len()), item);
+                let _ = save_queue(paths, &queue);
+            }
+        }
+        return ApplyOutcome::SetterFailed;
+    }
+    finish_change(paths, cfg, &item, replaced, true, now);
+    ApplyOutcome::Changed {
+        file: item.file.clone(),
+        id: item.id.clone(),
+    }
 }
 
 /// Set the next queued wallpaper. See module docs for the rules.
@@ -283,57 +442,9 @@ pub fn apply_next(
             return ApplyOutcome::SetterFailed;
         }
 
-        // Success: only now record current/history/timer and delete
-        // the previously displayed file.
-        if let Ok(_guard) = lock::acquire(&paths.lock(), lock::DEFAULT_TIMEOUT) {
-            let pin_url = if !item.pin_url.is_empty() {
-                item.pin_url.clone()
-            } else if !item.pin_id.is_empty() {
-                format!("https://www.pinterest.com/pin/{}/", item.pin_id)
-            } else {
-                String::new()
-            };
-            let current = Current {
-                file: item.file.clone(),
-                id: if item.id.is_empty() {
-                    item.key.clone()
-                } else {
-                    item.id.clone()
-                },
-                key: item.key.clone(),
-                pin_id: item.pin_id.clone(),
-                pin_url,
-                category: item.category.clone(),
-                tags: item.tags.iter().take(20).cloned().collect(),
-                luminance: item.luminance,
-                source: item.source.clone(),
-                set_at: now.format("%Y-%m-%d %H:%M:%S").to_string(),
-                extra: Default::default(),
-            };
-            let _ = save_current(paths, &current);
-            record_last_changed(paths, now);
-            let mut history = load_history(paths);
-            if !history.contains(&item.key) {
-                history.push(item.key.clone());
-            }
-            let limit = cfg.history_limit.max(1) as usize;
-            if history.len() > limit {
-                let excess = history.len() - limit;
-                history.drain(..excess);
-            }
-            let _ = save_history(paths, &history);
-            if let Some(prev) = previous {
-                if !prev.file.is_empty() && prev.file != item.file {
-                    let prev_name = Path::new(&prev.file)
-                        .file_name()
-                        .map(|n| n.to_string_lossy().into_owned())
-                        .unwrap_or_default();
-                    if !prev_name.is_empty() {
-                        let _ = std::fs::remove_file(paths.queue_dir().join(prev_name));
-                    }
-                }
-            }
-        }
+        // Success: only now record current/history/timer and
+        // rotate the replaced wallpaper into Previous.
+        finish_change(paths, cfg, &item, previous, options.keep_previous, now);
         return ApplyOutcome::Changed {
             file: item.file.clone(),
             id: item.id.clone(),
@@ -460,7 +571,7 @@ mod tests {
     }
 
     #[test]
-    fn startup_apply_after_interval_changes_and_deletes_previous() {
+    fn startup_apply_after_interval_changes_and_keeps_previous() {
         let (_tmp, paths) = setup(&[("next", Some(0.5)), ("later", Some(0.5))]);
         set_current(&paths, "cur", "2026-12-23 03:00:00");
         save_state(
@@ -482,9 +593,10 @@ mod tests {
         assert!(out.changed());
         assert_eq!(load_current(&paths).unwrap().id, "next");
         assert!(
-            !paths.queue_dir().join("cur.jpg").exists(),
-            "previous deleted after success"
+            paths.queue_dir().join("cur.jpg").exists(),
+            "replaced wallpaper kept as Previous"
         );
+        assert_eq!(load_previous(&paths).unwrap().id, "cur");
         assert!(
             paths.queue_dir().join("next.jpg").exists(),
             "current file kept"

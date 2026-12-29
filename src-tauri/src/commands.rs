@@ -173,6 +173,19 @@ pub async fn dismiss_update_error(app: AppHandle) -> Value {
 }
 
 #[tauri::command]
+pub async fn dismiss_whats_new(app: AppHandle) -> Value {
+    let state = app_state(&app);
+    let outcome = blocking(Arc::clone(&state), |runtime| {
+        wallpaper_core::update_check::dismiss_whats_new(&runtime.paths, runtime.version);
+    })
+    .await;
+    match outcome {
+        Ok(()) => result(&state.runtime, true, "What's new dismissed."),
+        Err(message) => result(&state.runtime, false, &message),
+    }
+}
+
+#[tauri::command]
 pub async fn snooze_update(app: AppHandle) -> Value {
     dispatch_command(app.clone(), app_state(&app), TrayAction::SnoozeUpdate).await
 }
@@ -195,6 +208,33 @@ pub async fn keep(app: AppHandle) -> Value {
 #[tauri::command]
 pub async fn change_now(app: AppHandle) -> Value {
     dispatch_command(app.clone(), app_state(&app), TrayAction::Change).await
+}
+
+#[tauri::command]
+pub async fn previous(app: AppHandle) -> Value {
+    dispatch_command(app.clone(), app_state(&app), TrayAction::Previous).await
+}
+
+/// Thumbnail click: set that queued wallpaper immediately.
+#[tauri::command]
+pub async fn set_from_queue(app: AppHandle, id: String) -> Value {
+    let state = app_state(&app);
+    let outcome = blocking(Arc::clone(&state), move |runtime| {
+        let cfg = runtime.config();
+        let outcome = runtime.with_action_ctx(&cfg, |ctx| {
+            wallpaper_core::actions::set_from_queue(ctx, &id)
+        });
+        if outcome.refill_needed {
+            runtime.spawn_refill();
+        }
+        outcome
+    })
+    .await;
+    refresh_tray_soon(&app, &state);
+    match outcome {
+        Ok(outcome) => result(&state.runtime, outcome.ok, &outcome.message),
+        Err(message) => result(&state.runtime, false, &message),
+    }
 }
 
 #[tauri::command]

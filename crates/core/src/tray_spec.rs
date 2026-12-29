@@ -11,6 +11,7 @@ use crate::names;
 pub enum TrayAction {
     OpenApp,
     Change,
+    Previous,
     Like,
     Keep,
     Resume,
@@ -30,6 +31,7 @@ impl TrayAction {
         match self {
             TrayAction::OpenApp => "open_app",
             TrayAction::Change => "change",
+            TrayAction::Previous => "previous",
             TrayAction::Like => "like",
             TrayAction::Keep => "keep",
             TrayAction::Resume => "resume",
@@ -49,6 +51,7 @@ impl TrayAction {
         Some(match id {
             "open_app" => TrayAction::OpenApp,
             "change" => TrayAction::Change,
+            "previous" => TrayAction::Previous,
             "like" => TrayAction::Like,
             "keep" => TrayAction::Keep,
             "resume" => TrayAction::Resume,
@@ -99,7 +102,7 @@ impl MenuEntry {
 /// is known, the update entry offers it directly; otherwise it is a
 /// plain manual check.
 pub fn menu_spec(paused: bool, update_version: Option<&str>) -> Vec<MenuEntry> {
-    menu_spec_with_error(paused, update_version, false, false)
+    menu_spec_with_error(paused, update_version, false, false, false)
 }
 
 /// Menu with Step 9 update-error state: a failed update replaces
@@ -111,6 +114,7 @@ pub fn menu_spec_with_error(
     update_version: Option<&str>,
     update_error: bool,
     rollback_available: bool,
+    has_previous: bool,
 ) -> Vec<MenuEntry> {
     let update_entry = if update_error && rollback_available {
         MenuEntry::item("Update Failed - Roll Back", TrayAction::RollbackUpdate)
@@ -129,9 +133,12 @@ pub fn menu_spec_with_error(
     keep.checked = paused;
     let mut resume = MenuEntry::item("Resume Wallpaper Changes", TrayAction::Resume);
     resume.enabled = paused;
+    let mut previous = MenuEntry::item("Previous Wallpaper", TrayAction::Previous);
+    previous.enabled = has_previous;
     vec![
         MenuEntry::item("Open Wallpaper App", TrayAction::OpenApp),
         MenuEntry::item("Change Wallpaper Now", TrayAction::Change),
+        previous,
         MenuEntry::item("I Like This Wallpaper", TrayAction::Like),
         keep,
         resume,
@@ -179,6 +186,7 @@ mod tests {
             [
                 "Open Wallpaper App",
                 "Change Wallpaper Now",
+                "Previous Wallpaper",
                 "I Like This Wallpaper",
                 "Keep This Wallpaper",
                 "Resume Wallpaper Changes",
@@ -225,7 +233,9 @@ mod tests {
         assert!(resume.enabled);
         // Nothing else changes with pause state.
         for entry in &paused {
-            if entry.action != Some(TrayAction::Resume) {
+            if entry.action != Some(TrayAction::Resume)
+                && entry.action != Some(TrayAction::Previous)
+            {
                 assert!(entry.enabled, "{} should stay enabled", entry.label);
             }
         }
@@ -234,25 +244,25 @@ mod tests {
     #[test]
     fn update_entry_swaps_when_version_known() {
         let spec = menu_spec(false, Some("1.2.0"));
-        let entry = &spec[10];
+        let entry = &spec[11];
         assert_eq!(entry.label, "Update Available: v1.2.0 - Install");
         assert_eq!(entry.action, Some(TrayAction::Update));
         assert!(entry.enabled);
         // Position is stable either way (second separator, then Exit).
-        assert_eq!(spec[11].action, None);
-        assert_eq!(spec[12].action, Some(TrayAction::Exit));
+        assert_eq!(spec[12].action, None);
+        assert_eq!(spec[13].action, Some(TrayAction::Exit));
     }
 
     #[test]
     fn update_error_entry_offers_rollback() {
-        let spec = menu_spec_with_error(false, Some("0.2.0"), true, true);
-        assert_eq!(spec[10].label, "Update Failed - Roll Back");
-        assert_eq!(spec[10].action, Some(TrayAction::RollbackUpdate));
-        let spec = menu_spec_with_error(false, None, true, false);
-        assert_eq!(spec[10].action, Some(TrayAction::CheckUpdate));
+        let spec = menu_spec_with_error(false, Some("0.2.0"), true, true, false);
+        assert_eq!(spec[11].label, "Update Failed - Roll Back");
+        assert_eq!(spec[11].action, Some(TrayAction::RollbackUpdate));
+        let spec = menu_spec_with_error(false, None, true, false, false);
+        assert_eq!(spec[11].action, Some(TrayAction::CheckUpdate));
         // No error: unchanged behaviour.
-        let spec = menu_spec_with_error(false, Some("0.2.0"), false, true);
-        assert_eq!(spec[10].action, Some(TrayAction::Update));
+        let spec = menu_spec_with_error(false, Some("0.2.0"), false, true, false);
+        assert_eq!(spec[11].action, Some(TrayAction::Update));
     }
 
     #[test]
@@ -260,6 +270,7 @@ mod tests {
         for action in [
             TrayAction::OpenApp,
             TrayAction::Change,
+            TrayAction::Previous,
             TrayAction::Like,
             TrayAction::Keep,
             TrayAction::Resume,
@@ -277,6 +288,23 @@ mod tests {
         }
         assert_eq!(TrayAction::from_id("bogus"), None);
         assert_eq!(TrayAction::from_id(""), None);
+    }
+
+    #[test]
+    fn previous_entry_enabled_only_with_previous() {
+        let spec = menu_spec(false, None);
+        let prev = spec
+            .iter()
+            .find(|e| e.action == Some(TrayAction::Previous))
+            .unwrap();
+        assert!(!prev.enabled, "no previous yet: disabled");
+        let spec = menu_spec_with_error(false, None, false, false, true);
+        let prev = spec
+            .iter()
+            .find(|e| e.action == Some(TrayAction::Previous))
+            .unwrap();
+        assert!(prev.enabled);
+        assert_eq!(prev.label, "Previous Wallpaper");
     }
 
     #[test]

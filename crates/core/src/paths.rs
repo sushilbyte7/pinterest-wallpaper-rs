@@ -32,6 +32,11 @@ impl AppPaths {
     pub fn current(&self) -> PathBuf {
         self.data_dir().join("current.json")
     }
+    /// data/previous.json - the one wallpaper replaced last, kept
+    /// (file stays in data/queue/) so Previous can bring it back.
+    pub fn previous(&self) -> PathBuf {
+        self.data_dir().join("previous.json")
+    }
     pub fn history(&self) -> PathBuf {
         self.data_dir().join("history.json")
     }
@@ -95,6 +100,7 @@ mod tests {
         assert_eq!(p.config(), PathBuf::from("/base/config.json"));
         assert_eq!(p.queue_manifest(), PathBuf::from("/base/data/queue.json"));
         assert_eq!(p.current(), PathBuf::from("/base/data/current.json"));
+        assert_eq!(p.previous(), PathBuf::from("/base/data/previous.json"));
         assert_eq!(p.history(), PathBuf::from("/base/data/history.json"));
         assert_eq!(p.state(), PathBuf::from("/base/data/state.json"));
         assert_eq!(p.blocklist(), PathBuf::from("/base/data/blocklist.json"));

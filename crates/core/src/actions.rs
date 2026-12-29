@@ -6,10 +6,14 @@
 //! single-flight gate). Actions never panic on offline/corrupt data.
 
 use crate::apply::{
-    apply_next, is_paused, set_paused, ApplyOptions, ApplyOutcome, WallpaperSetter,
+    apply_next, apply_queue_item, is_paused, record_last_changed, set_paused, ApplyOptions,
+    ApplyOutcome, WallpaperSetter,
 };
 use crate::config::Config;
-use crate::data::{load_blocklist, load_current, load_queue, save_blocklist, save_queue};
+use crate::data::{
+    clear_previous, load_blocklist, load_current, load_previous, load_queue, save_blocklist,
+    save_current, save_previous, save_queue,
+};
 use crate::feed::{candidate_key, safe_slug};
 use crate::feedback::{like_current, record_feedback, send_telemetry};
 use crate::http::HttpClient;
@@ -113,6 +117,70 @@ pub fn change_now(ctx: &ActionContext, rng: &mut impl Rng) -> ActionOutcome {
     outcome
 }
 
+/// "Previous": bring back the wallpaper that was just replaced.
+/// Swaps current <-> previous, so pressing it again toggles back.
+/// Manual change: un-pauses, resets the 6 h timer, sends the same
+/// telemetry as Change Now. Never touches queue, history or the
+/// blocklist, and never records feedback.
+pub fn previous(ctx: &ActionContext) -> ActionOutcome {
+    let Some(prev) = load_previous(ctx.paths) else {
+        return ActionOutcome::new(false, "No previous wallpaper to go back to yet.");
+    };
+    let prev_name = std::path::Path::new(&prev.file)
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let prev_path = ctx.paths.queue_dir().join(&prev_name);
+    if prev_name.is_empty() || !prev_path.exists() {
+        clear_previous(ctx.paths);
+        return ActionOutcome::new(false, "No previous wallpaper to go back to yet.");
+    }
+    if !ctx.setter.set_wallpaper(&prev_path) {
+        return ActionOutcome::new(false, "Could not set the wallpaper. Current one kept.");
+    }
+    if is_paused(ctx.paths) {
+        set_paused(ctx.paths, false, ctx.now);
+    }
+    if let Ok(_guard) = lock::acquire(&ctx.paths.lock(), lock::DEFAULT_TIMEOUT) {
+        let replaced = load_current(ctx.paths);
+        let mut new_current = prev.clone();
+        new_current.set_at = ctx.now.format("%Y-%m-%d %H:%M:%S").to_string();
+        let _ = save_current(ctx.paths, &new_current);
+        match replaced {
+            Some(old) if !old.file.is_empty() && old.file != prev.file => {
+                let _ = save_previous(ctx.paths, &old);
+            }
+            _ => clear_previous(ctx.paths),
+        }
+        record_last_changed(ctx.paths, ctx.now);
+    }
+    send_telemetry(ctx.paths, ctx.cfg, ctx.http, "change", ctx.now);
+    ActionOutcome::new(true, "Previous wallpaper is back.").with_refill(ctx)
+}
+
+/// Thumbnail click in the app window: set that queued wallpaper
+/// immediately. No confirmation. Replaced current becomes
+/// Previous, timer resets, telemetry sent, background refill when
+/// the queue drops low (caller starts it via `refill_needed`).
+pub fn set_from_queue(ctx: &ActionContext, item_id: &str) -> ActionOutcome {
+    if is_paused(ctx.paths) {
+        set_paused(ctx.paths, false, ctx.now);
+    }
+    let outcome = match apply_queue_item(ctx.paths, ctx.cfg, ctx.setter, item_id, ctx.now) {
+        ApplyOutcome::Changed { .. } => {
+            ActionOutcome::new(true, "Wallpaper changed.").with_refill(ctx)
+        }
+        ApplyOutcome::QueueEmpty => {
+            ActionOutcome::new(false, "That wallpaper is no longer in the queue.")
+        }
+        _ => ActionOutcome::new(false, "Could not set the wallpaper. Current one kept."),
+    };
+    if outcome.ok {
+        send_telemetry(ctx.paths, ctx.cfg, ctx.http, "change", ctx.now);
+    }
+    outcome
+}
+
 /// "I Like This Wallpaper": feedback only.
 pub fn like(ctx: &ActionContext) -> ActionOutcome {
     match like_current(ctx.paths, ctx.now) {
@@ -209,7 +277,15 @@ pub fn block_wallpaper(paths: &AppPaths, item_id: &str, pin_id: &str, key: &str)
                 || (!key.is_empty() && item.key == key)
                 || (!pin_id.is_empty() && item.pin_id == pin_id);
             if blocked_item {
-                let _ = std::fs::remove_file(paths.queue_dir().join(&item.file));
+                // A queued copy can share the file name with the
+                // current/previous wallpaper; those files stay.
+                let protected = [load_current(paths), load_previous(paths)]
+                    .into_iter()
+                    .flatten()
+                    .any(|c| c.file == item.file);
+                if !protected {
+                    let _ = std::fs::remove_file(paths.queue_dir().join(&item.file));
+                }
             } else {
                 kept.push(item);
             }
@@ -239,7 +315,7 @@ pub fn not_for_me(ctx: &ActionContext, rng: &mut impl Rng) -> ActionOutcome {
         ctx.paths,
         ctx.cfg,
         ctx.setter,
-        ApplyOptions::manual(),
+        ApplyOptions::manual_without_previous(),
         ctx.now,
     )
     .changed()
@@ -256,7 +332,7 @@ pub fn not_for_me(ctx: &ActionContext, rng: &mut impl Rng) -> ActionOutcome {
                 ctx.paths,
                 ctx.cfg,
                 ctx.setter,
-                ApplyOptions::manual(),
+                ApplyOptions::manual_without_previous(),
                 ctx.now,
             )
             .changed())
@@ -267,7 +343,7 @@ pub fn not_for_me(ctx: &ActionContext, rng: &mut impl Rng) -> ActionOutcome {
                     ctx.paths,
                     ctx.cfg,
                     ctx.setter,
-                    ApplyOptions::manual(),
+                    ApplyOptions::manual_without_previous(),
                     ctx.now,
                 )
                 .changed()
@@ -436,7 +512,11 @@ mod tests {
         assert!(out.ok);
         assert!(!is_paused(&paths), "Change Now un-pauses");
         assert_eq!(load_current(&paths).unwrap().id, "next");
-        assert!(!paths.queue_dir().join("cur.jpg").exists());
+        assert!(
+            paths.queue_dir().join("cur.jpg").exists(),
+            "kept as Previous"
+        );
+        assert_eq!(crate::data::load_previous(&paths).unwrap().id, "cur");
         // Timer reset: startup apply 5 min later is not due.
         assert!(!crate::apply::change_due(
             &paths,
@@ -599,5 +679,132 @@ mod tests {
             "stays until refill replaces it"
         );
         assert_eq!(feedback_counts(&paths).disliked, 1);
+    }
+    #[test]
+    fn previous_swaps_current_and_previous_and_resets_timer() {
+        let (_tmp, paths) = setup();
+        add_queue(&paths, &["next", "later"]);
+        set_current(&paths, "cur");
+        let cfg = Config::default();
+        let http = FakeHttp::default();
+        let setter = FakeSetter {
+            ok: true,
+            calls: RefCell::new(Vec::new()),
+        };
+        let gate = RefillGate::new();
+        let mut rng = StdRng::seed_from_u64(1);
+        // No previous yet.
+        let out = previous(&ctx(&paths, &cfg, &http, &setter, &gate));
+        assert!(!out.ok);
+        // Change, then Previous brings "cur" back, queue untouched.
+        assert!(change_now(&ctx(&paths, &cfg, &http, &setter, &gate), &mut rng).ok);
+        assert_eq!(load_current(&paths).unwrap().id, "next");
+        let queue_before = load_queue(&paths).len();
+        let out = previous(&ctx(&paths, &cfg, &http, &setter, &gate));
+        assert!(out.ok);
+        assert_eq!(load_current(&paths).unwrap().id, "cur");
+        assert_eq!(crate::data::load_previous(&paths).unwrap().id, "next");
+        assert_eq!(load_queue(&paths).len(), queue_before, "queue not consumed");
+        assert!(crate::data::load_blocklist(&paths).ids.is_empty());
+        assert_eq!(
+            feedback_counts(&paths).liked + feedback_counts(&paths).disliked,
+            0
+        );
+        // Toggle back.
+        assert!(previous(&ctx(&paths, &cfg, &http, &setter, &gate)).ok);
+        assert_eq!(load_current(&paths).unwrap().id, "next");
+        // Timer reset by the manual swap.
+        assert!(!crate::apply::change_due(
+            &paths,
+            &cfg,
+            DateTime::parse_from_rfc3339("2026-12-23T10:05:00+05:30").unwrap()
+        ));
+    }
+
+    #[test]
+    fn previous_older_file_cleaned_up_on_next_change() {
+        let (_tmp, paths) = setup();
+        add_queue(&paths, &["a", "b"]);
+        set_current(&paths, "cur");
+        let cfg = Config {
+            day_night_enabled: false,
+            ..Config::default()
+        };
+        let http = FakeHttp::default();
+        let setter = FakeSetter {
+            ok: true,
+            calls: RefCell::new(Vec::new()),
+        };
+        let gate = RefillGate::new();
+        let mut rng = StdRng::seed_from_u64(1);
+        assert!(change_now(&ctx(&paths, &cfg, &http, &setter, &gate), &mut rng).ok);
+        assert_eq!(crate::data::load_previous(&paths).unwrap().id, "cur");
+        assert!(change_now(&ctx(&paths, &cfg, &http, &setter, &gate), &mut rng).ok);
+        assert_eq!(crate::data::load_previous(&paths).unwrap().id, "a");
+        assert!(
+            !paths.queue_dir().join("cur.jpg").exists(),
+            "older previous deleted"
+        );
+        assert!(paths.queue_dir().join("a.jpg").exists());
+    }
+
+    #[test]
+    fn set_from_queue_sets_chosen_item_and_keeps_previous() {
+        let (_tmp, paths) = setup();
+        add_queue(&paths, &["first", "chosen", "third"]);
+        set_current(&paths, "cur");
+        crate::apply::set_paused(&paths, true, now());
+        let cfg = Config::default();
+        let http = FakeHttp::default();
+        let setter = FakeSetter {
+            ok: true,
+            calls: RefCell::new(Vec::new()),
+        };
+        let gate = RefillGate::new();
+        let out = set_from_queue(&ctx(&paths, &cfg, &http, &setter, &gate), "chosen");
+        assert!(out.ok);
+        assert_eq!(load_current(&paths).unwrap().id, "chosen");
+        assert_eq!(crate::data::load_previous(&paths).unwrap().id, "cur");
+        let ids: Vec<_> = load_queue(&paths).iter().map(|i| i.id.clone()).collect();
+        assert_eq!(ids, vec!["first", "third"], "only chosen removed");
+        assert!(!is_paused(&paths), "manual set un-pauses");
+        assert!(
+            !crate::apply::change_due(
+                &paths,
+                &cfg,
+                DateTime::parse_from_rfc3339("2026-12-23T10:05:00+05:30").unwrap()
+            ),
+            "timer reset"
+        );
+        // Unknown id: nothing changes.
+        let out = set_from_queue(&ctx(&paths, &cfg, &http, &setter, &gate), "nope");
+        assert!(!out.ok);
+        assert_eq!(load_current(&paths).unwrap().id, "chosen");
+        assert_eq!(load_queue(&paths).len(), 2);
+    }
+
+    #[test]
+    fn not_for_me_blocked_wallpaper_never_becomes_previous() {
+        let (_tmp, paths) = setup();
+        add_queue(&paths, &["fresh"]);
+        set_current(&paths, "cur");
+        let cfg = Config::default();
+        let http = FakeHttp::default();
+        let setter = FakeSetter {
+            ok: true,
+            calls: RefCell::new(Vec::new()),
+        };
+        let gate = RefillGate::new();
+        let mut rng = StdRng::seed_from_u64(1);
+        assert!(not_for_me(&ctx(&paths, &cfg, &http, &setter, &gate), &mut rng).ok);
+        assert_eq!(load_current(&paths).unwrap().id, "fresh");
+        assert!(
+            crate::data::load_previous(&paths).is_none(),
+            "blocked wallpaper is not kept as Previous"
+        );
+        assert!(
+            !paths.queue_dir().join("cur.jpg").exists(),
+            "blocked file deleted"
+        );
     }
 }

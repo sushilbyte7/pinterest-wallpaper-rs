@@ -68,6 +68,41 @@ pub fn save_current(paths: &AppPaths, current: &Current) -> Result<()> {
     write_json_atomic(&paths.current(), current)
 }
 
+/// The one wallpaper replaced last (same shape as current.json).
+/// None when there is nothing to go back to.
+pub fn load_previous(paths: &AppPaths) -> Option<Current> {
+    let value = read_json_value(&paths.previous())?;
+    if !value.is_object() {
+        return None;
+    }
+    serde_json::from_value(value)
+        .ok()
+        .filter(|c: &Current| !c.file.is_empty())
+}
+
+pub fn save_previous(paths: &AppPaths, previous: &Current) -> Result<()> {
+    write_json_atomic(&paths.previous(), previous)
+}
+
+pub fn clear_previous(paths: &AppPaths) {
+    let _ = std::fs::remove_file(paths.previous());
+}
+
+/// True when Previous can actually be pressed: metadata present
+/// AND the kept image file still exists.
+pub fn has_previous(paths: &AppPaths) -> bool {
+    match load_previous(paths) {
+        Some(prev) => {
+            let name = Path::new(&prev.file)
+                .file_name()
+                .map(|n| n.to_string_lossy().into_owned())
+                .unwrap_or_default();
+            !name.is_empty() && paths.queue_dir().join(name).exists()
+        }
+        None => false,
+    }
+}
+
 pub fn load_history(paths: &AppPaths) -> Vec<String> {
     str_list(read_json_value(&paths.history()).as_ref())
 }

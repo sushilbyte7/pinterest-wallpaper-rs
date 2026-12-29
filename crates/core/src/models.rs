@@ -197,6 +197,10 @@ pub struct UpdateState {
     /// `data/update-backup/`, when a rollback can be offered.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rollback_installer: Option<String>,
+    /// Version whose categorized What's-new card was dismissed
+    /// after updating, so it shows once per version.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub whats_new_seen_version: Option<String>,
     #[serde(flatten)]
     pub extra: Map<String, Value>,
 }

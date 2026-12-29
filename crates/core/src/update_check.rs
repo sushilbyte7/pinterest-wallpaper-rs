@@ -29,6 +29,101 @@ pub fn endpoint_configured() -> bool {
     !RELEASES_API_URL.contains("example.invalid")
 }
 
+/// One release-notes category: "Enhancements (2)" + its bullets.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NoteCategory {
+    pub title: String,
+    pub items: Vec<String>,
+}
+
+/// Parse categorized release notes for the Settings update card.
+/// Accepted shape (GitHub release body / latest.json notes):
+///
+/// ```text
+/// ## Enhancements
+/// - Previous wallpaper button
+/// - Click a thumbnail to set it now
+///
+/// ## Fixes
+/// - Something real
+/// ```
+///
+/// Headings may be `## Title`, `Title:`, or `Title (n)`; bullets
+/// `-`, `*`, or `•`. Plain notes with no category headings return
+/// an empty vec so the UI falls back to showing the raw text.
+/// Empty categories are dropped; counts come from the bullets
+/// actually present, never from a number written in the heading.
+pub fn parse_release_notes(notes: &str) -> Vec<NoteCategory> {
+    fn heading(line: &str) -> Option<String> {
+        let text = line.trim();
+        let title = if let Some(rest) = text.strip_prefix('#') {
+            rest.trim_start_matches('#').trim()
+        } else if let Some(rest) = text.strip_suffix(':') {
+            // "Enhancements:" - only short, word-like headings.
+            let rest = rest.trim();
+            if rest.is_empty() || rest.split_whitespace().count() > 3 {
+                return None;
+            }
+            rest
+        } else if text.ends_with(')') {
+            // "Enhancements (3)"
+            let open = text.rfind('(')?;
+            let inside = &text[open + 1..text.len() - 1];
+            if inside.is_empty() || !inside.chars().all(|c| c.is_ascii_digit()) {
+                return None;
+            }
+            text[..open].trim()
+        } else {
+            return None;
+        };
+        let title = title.trim().trim_end_matches(':').trim();
+        if title.is_empty() || title.len() > 40 {
+            None
+        } else {
+            Some(title.to_string())
+        }
+    }
+
+    let mut categories: Vec<NoteCategory> = Vec::new();
+    for line in notes.lines() {
+        let text = line.trim();
+        if text.is_empty() {
+            continue;
+        }
+        if let Some(title) = heading(text) {
+            // A repeated heading merges into the first category.
+            if !categories.iter().any(|c| c.title == title) {
+                categories.push(NoteCategory {
+                    title,
+                    items: Vec::new(),
+                });
+            }
+            continue;
+        }
+        let bullet = text
+            .strip_prefix("- ")
+            .or_else(|| text.strip_prefix("* "))
+            .or_else(|| text.strip_prefix("\u{2022} "))
+            .map(str::trim);
+        if let (Some(item), Some(current)) = (bullet, categories.last_mut()) {
+            if !item.is_empty() {
+                current.items.push(item.to_string());
+            }
+        }
+        // Non-bullet lines (intro/footer text) are ignored here;
+        // the UI still has the raw notes as fallback.
+    }
+    categories.retain(|c| !c.items.is_empty());
+    categories
+}
+
+/// Mark the What's-new card for `version` as seen (dismissed).
+pub fn dismiss_whats_new(paths: &AppPaths, version: &str) {
+    let mut state = load_update_state(paths);
+    state.whats_new_seen_version = Some(version.to_string());
+    let _ = save_update_state(paths, &state);
+}
+
 /// Parse "v1.2.3" / "1.2" / "1.2.0-beta" into numeric components.
 /// Non-numeric or empty input -> None (never treated as newer).
 pub fn parse_version(version: &str) -> Option<Vec<u64>> {
@@ -203,7 +298,14 @@ pub fn check_for_update_at(
         .and_then(|payload| parse_release(&payload));
     match fetched {
         Some(available) => {
-            let keep = if is_newer(&available.version, current_version) {
+            // Keep a newer release for the update offer, and also
+            // keep the just-installed release's categorized notes
+            // until its What's-new card is dismissed.
+            let keep = if is_newer(&available.version, current_version)
+                || (available.version == current_version
+                    && state.whats_new_seen_version.as_deref() != Some(available.version.as_str())
+                    && !parse_release_notes(&available.notes).is_empty())
+            {
                 Some(available)
             } else {
                 None
@@ -266,7 +368,14 @@ pub fn check_for_update_detailed_at(
         .and_then(|payload| parse_release(&payload));
     match fetched {
         Some(available) => {
-            let keep = if is_newer(&available.version, current_version) {
+            // Keep a newer release for the update offer, and also
+            // keep the just-installed release's categorized notes
+            // until its What's-new card is dismissed.
+            let keep = if is_newer(&available.version, current_version)
+                || (available.version == current_version
+                    && state.whats_new_seen_version.as_deref() != Some(available.version.as_str())
+                    && !parse_release_notes(&available.notes).is_empty())
+            {
                 Some(available)
             } else {
                 None
@@ -520,5 +629,37 @@ mod tests {
         let offer = check_for_update(&paths, &http, "1.1.1", 200.0, true);
         assert_eq!(offer, Some("9.9.9".to_string()));
         assert_eq!(*http.calls.borrow(), 1);
+    }
+    #[test]
+    fn release_notes_categories_and_counts() {
+        let notes = "## Enhancements\n\
+            - Previous wallpaper button\n\
+            - Click a thumbnail to set it now\n\
+            - Categorized What's-new in updates\n\n\
+            ## Fixes\n\
+            - A real fix\n";
+        let cats = parse_release_notes(notes);
+        assert_eq!(cats.len(), 2);
+        assert_eq!(cats[0].title, "Enhancements");
+        assert_eq!(cats[0].items.len(), 3);
+        assert_eq!(cats[1].title, "Fixes");
+        assert_eq!(cats[1].items, vec!["A real fix"]);
+    }
+
+    #[test]
+    fn release_notes_heading_variants_and_fallback() {
+        // "Title (n)" and "Title:" headings; count from bullets,
+        // not from the written number.
+        let cats = parse_release_notes("Enhancements (9)\n- One\nFixes:\n* Two\n");
+        assert_eq!(cats.len(), 2);
+        assert_eq!(cats[0].items.len(), 1, "written count ignored");
+        assert_eq!(cats[1].items, vec!["Two"]);
+        // Plain notes: no categories, UI shows raw text instead.
+        assert!(parse_release_notes("Pinterest Wallpaper RS v0.2.5").is_empty());
+        assert!(parse_release_notes("").is_empty());
+        // Empty category dropped; intro lines ignored.
+        let cats = parse_release_notes("Hello!\n## Enhancements\n## Fixes\n- Fix\n");
+        assert_eq!(cats.len(), 1);
+        assert_eq!(cats[0].title, "Fixes");
     }
 }

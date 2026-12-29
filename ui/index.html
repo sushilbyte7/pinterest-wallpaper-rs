@@ -127,12 +127,21 @@
   .thumbs { flex: 1; display: grid; grid-template-columns: repeat(5, 1fr); gap: 12px; min-width: 0; }
   .thumb { position: relative; aspect-ratio: 16/8.4; border-radius: var(--r-inner);
     overflow: hidden; border: 1px solid rgba(255,255,255,.12); background: #14161d;
+    cursor: pointer; padding: 0; text-align: left;
     transition: transform .18s ease, border-color .18s ease; }
-  .thumb:hover { transform: translateY(-2px); border-color: rgba(255,255,255,.3); }
+  .thumb:hover, .thumb:focus-visible { transform: translateY(-2px);
+    border-color: rgba(109,74,255,.75); }
+  .thumb .set-now { position: absolute; inset: 0; z-index: 2; display: grid;
+    place-items: center; background: rgba(10,10,16,.42); opacity: 0;
+    transition: opacity .16s ease; pointer-events: none; }
+  .thumb .set-now b { padding: 8px 16px; border-radius: 999px;
+    background: var(--accent); color: #fff; font-size: 13px; font-weight: 700;
+    letter-spacing: .02em; box-shadow: 0 8px 22px rgba(109,74,255,.5); }
+  .thumb:hover .set-now, .thumb:focus-visible .set-now { opacity: 1; }
   .thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
   .thumb::after { content: ""; position: absolute; inset: auto 0 0 0; height: 58%;
     background: linear-gradient(180deg, transparent, rgba(4,5,9,.78)); }
-  .thumb span { position: absolute; left: 10px; bottom: 8px; z-index: 1;
+  .thumb > span:not(.set-now) { position: absolute; left: 10px; bottom: 8px; z-index: 1;
     font-family: var(--font-display); font-size: 12.5px; font-weight: 700;
     letter-spacing: .09em; text-transform: uppercase; color: #fff;
     text-shadow: 0 1px 10px rgba(0,0,0,.9); }
@@ -229,6 +238,24 @@
     transition: width .25s ease; }
   .update-notes { font-size: 12.5px; color: var(--muted); margin-top: 7px;
     line-height: 1.5; white-space: pre-line; max-height: 96px; overflow-y: auto; }
+  .notes-cats { margin-top: 10px; max-height: 220px; overflow-y: auto;
+    scrollbar-width: none; }
+  .notes-cats::-webkit-scrollbar { display: none; }
+  .notes-cat h4 { font-family: var(--font-display); font-size: 13.5px;
+    font-weight: 700; letter-spacing: .02em; color: #bae6fd; margin-top: 10px; }
+  .notes-cat:first-child h4 { margin-top: 0; }
+  .notes-cat ul { list-style: none; margin-top: 5px; }
+  .notes-cat li { font-size: 13px; color: var(--text); line-height: 1.5;
+    padding-left: 16px; position: relative; margin-top: 3px; }
+  .notes-cat li::before { content: ""; position: absolute; left: 2px; top: 9px;
+    width: 5px; height: 5px; border-radius: 50%; background: #38bdf8; }
+  .whats-new-box { display: none; margin-top: 14px; padding: 14px;
+    border-radius: var(--r-inner); background: rgba(109,74,255,.12);
+    border: 1px solid rgba(109,74,255,.42); }
+  .whats-new-box.show { display: block; }
+  .whats-new-box > p { font-size: 13.5px; font-weight: 700; color: #ddd6fe; }
+  .whats-new-box .btn { width: 100%; margin-top: 12px; padding: 10px 14px;
+    font-size: 13.5px; }
   .version-row { display: flex; align-items: center; gap: 10px; margin-top: 14px; }
   .version-row .note { margin: 0; }
   .version-row .btn { margin-left: auto; padding: 8px 14px; font-size: 13px; }
@@ -280,6 +307,8 @@
       <button class="btn btn-danger" data-action="not_for_me">Not for me</button>
       <button class="btn" data-action="like">Like</button>
       <button class="btn" data-action="keep">Keep and pause</button>
+      <button class="btn" data-action="previous" id="previousBtn" style="display:none"
+        title="Bring back the wallpaper that was just replaced">Previous</button>
       <button class="btn btn-primary" data-action="change_now">Change now</button>
     </div>
   </div>
@@ -365,11 +394,17 @@
     <div class="update-box" id="updateBox">
       <p id="updateText">Update available</p>
       <p class="update-notes" id="updateNotes" style="display:none"></p>
+      <div class="notes-cats" id="updateNotesCats" style="display:none"></div>
       <div class="progress" id="updateProgress"><div id="updateProgressBar"></div></div>
       <div class="row">
         <button class="btn" id="updateLaterBtn">Later</button>
         <button class="btn btn-primary" id="updateNowBtn">Update now</button>
       </div>
+    </div>
+    <div class="whats-new-box" id="whatsNewBox">
+      <p id="whatsNewTitle">What's new</p>
+      <div class="notes-cats" id="whatsNewCats"></div>
+      <button class="btn" id="whatsNewDismissBtn">Got it</button>
     </div>
     <div class="update-status" id="updateStatus"></div>
     <div class="version-row">
@@ -477,9 +512,34 @@
         if (method === "add_keyword" || method === "remove_keyword") {
           return invoke(method, { word: arg });
         }
+        if (method === "set_from_queue") return invoke(method, { id: arg });
         return invoke(method);
       },
     });
+  }
+
+  // Categorized release notes: "Enhancements (3)" + clean bullets.
+  // Returns false when there are no categories (plain-notes fallback).
+  function renderNoteCategories(el, categories) {
+    el.innerHTML = "";
+    if (!categories || !categories.length) { el.style.display = "none"; return false; }
+    categories.forEach((cat) => {
+      const wrap = document.createElement("div");
+      wrap.className = "notes-cat";
+      const h = document.createElement("h4");
+      h.textContent = cat.title + " (" + cat.count + ")";
+      wrap.appendChild(h);
+      const ul = document.createElement("ul");
+      (cat.items || []).forEach((item) => {
+        const li = document.createElement("li");
+        li.textContent = item;
+        ul.appendChild(li);
+      });
+      wrap.appendChild(ul);
+      el.appendChild(wrap);
+    });
+    el.style.display = "block";
+    return true;
   }
 
   function render(s) {
@@ -513,11 +573,13 @@
       meta.style.display = "none";
     }
     $("openPinBtn").disabled = !cur.pin_url;
+    $("previousBtn").style.display = s.has_previous ? "" : "none";
     $("pausedRow").className = "paused-row" + (s.paused ? " show" : "");
     // Updates live in Settings now; a dot on the Settings button
     // is the only hint on the main screen.
     const showUpdate = !!(s.update || s.update_error);
-    $("updateDot").className = "update-dot" + (showUpdate ? " show" : "");
+    const showDot = showUpdate || !!s.whats_new;
+    $("updateDot").className = "update-dot" + (showDot ? " show" : "");
     $("updateBox").className = "update-box" + (showUpdate ? " show" : "");
     if (s.update_error) {
       $("updateText").textContent = s.update_error;
@@ -532,8 +594,17 @@
     }
     const notes = $("updateNotes");
     const noteText = (s.update && s.update.notes) || "";
+    const hasCats = !s.update_error && renderNoteCategories(
+      $("updateNotesCats"), s.update && s.update.notes_categories);
     notes.textContent = noteText;
-    notes.style.display = noteText && !s.update_error ? "block" : "none";
+    notes.style.display =
+      noteText && !s.update_error && !hasCats ? "block" : "none";
+    const wn = s.whats_new;
+    $("whatsNewBox").className = "whats-new-box" + (wn ? " show" : "");
+    if (wn) {
+      $("whatsNewTitle").textContent = "What's new in v" + wn.version;
+      renderNoteCategories($("whatsNewCats"), wn.notes_categories);
+    }
     $("versionText").textContent = "Version " + (s.version || "");
     $("queueCount").textContent = s.queue_count + " in queue";
     $("favCount").textContent = s.favorites_count + " favorites";
@@ -547,8 +618,14 @@
     const thumbs = $("thumbs");
     thumbs.innerHTML = "";
     (s.queue || []).slice(0, 5).forEach((item) => {
-      const div = document.createElement("div");
+      const div = document.createElement("button");
       div.className = "thumb";
+      div.type = "button";
+      div.title = "Set this wallpaper now";
+      div.setAttribute("aria-label",
+        "Set this " + (item.category || "queued") + " wallpaper now");
+      // Clicking a thumbnail sets that wallpaper immediately.
+      div.addEventListener("click", () => call("set_from_queue", item.id));
       // No <img> yet: thumbnails load only while the panel is
       // visible, deferred via scheduleThumbs() below.
       if (item.category) {
@@ -556,6 +633,12 @@
         span.textContent = item.category;
         div.appendChild(span);
       }
+      const overlay = document.createElement("span");
+      overlay.className = "set-now";
+      const label = document.createElement("b");
+      label.textContent = "Set now";
+      overlay.appendChild(label);
+      div.appendChild(overlay);
       thumbs.appendChild(div);
     });
     $("queueEmpty").style.display = s.queue_count ? "none" : "flex";
@@ -658,6 +741,8 @@
   $("updateLaterBtn").addEventListener("click", () =>
     call(state && state.update_error ? "dismiss_update_error" : "snooze_update"));
   $("checkUpdateBtn").addEventListener("click", () => call("check_update"));
+  $("whatsNewDismissBtn").addEventListener("click", () =>
+    call("dismiss_whats_new"));
   $("openPinBtn").addEventListener("click", () => call("open_pin"));
   $("favoritesBtn").addEventListener("click", () => call("open_favorites"));
   $("kwAddBtn").addEventListener("click", addKeyword);

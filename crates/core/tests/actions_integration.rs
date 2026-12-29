@@ -138,8 +138,8 @@ fn change_now_empty_queue_fetches_one_and_applies() {
     assert!(out.ok, "fetch-on-empty must not dead-end: {}", out.message);
     assert_eq!(load_current(&paths).unwrap().id, "fresh");
     assert!(
-        !paths.queue_dir().join("cur.jpg").exists(),
-        "previous deleted"
+        paths.queue_dir().join("cur.jpg").exists(),
+        "replaced wallpaper kept as Previous"
     );
     assert!(
         out.refill_needed,

@@ -6,7 +6,7 @@
 
 use crate::apply::{is_paused, last_changed_at, next_eligible_at};
 use crate::config::Config;
-use crate::data::{load_current, load_queue, load_update_state};
+use crate::data::{has_previous, load_current, load_queue, load_update_state};
 use crate::feedback::feedback_counts;
 use crate::image_ops::image_data_uri;
 use crate::paths::AppPaths;
@@ -81,11 +81,31 @@ pub fn build_state(
     let eligible = next_eligible_at(cfg, last, now);
     let counts = feedback_counts(paths);
     let (pending, update_error, rollback_available) = banner_state(paths, version);
-    let notes = load_update_state(paths)
+    let update_state = load_update_state(paths);
+    let notes = update_state
         .available
-        .map(|a| a.notes)
+        .as_ref()
+        .map(|a| a.notes.clone())
         .unwrap_or_default();
-    let update = pending.map(|v| json!({"version": v, "notes": notes}));
+    let categories = |text: &str| -> Vec<Value> {
+        crate::update_check::parse_release_notes(text)
+            .into_iter()
+            .map(|c| json!({"title": c.title, "count": c.items.len(), "items": c.items}))
+            .collect()
+    };
+    let update = pending
+        .map(|v| json!({"version": v, "notes": notes, "notes_categories": categories(&notes)}));
+    // What's-new after updating: the stored notes belong to the
+    // version now installed and the card was not dismissed yet.
+    let whats_new = update_state.available.as_ref().and_then(|a| {
+        let seen = update_state.whats_new_seen_version.as_deref() == Some(a.version.as_str());
+        let cats = categories(&a.notes);
+        if a.version == version && !seen && !cats.is_empty() {
+            Some(json!({"version": a.version, "notes_categories": cats}))
+        } else {
+            None
+        }
+    });
 
     json!({
         "current": {
@@ -99,6 +119,7 @@ pub fn build_state(
             "preview": preview,
             "has_wallpaper": current.as_ref().map(|c| !c.file.is_empty()).unwrap_or(false),
         },
+        "has_previous": has_previous(paths),
         "queue_count": queue.len(),
         "queue_size": cfg.queue_size,
         "queue": thumbs,
@@ -118,6 +139,7 @@ pub fn build_state(
         "feedback_configured": cfg.feedback_is_configured(),
         "version": version,
         "update": update,
+        "whats_new": whats_new,
         "update_error": update_error,
         "rollback_available": rollback_available,
     })
@@ -216,6 +238,7 @@ mod tests {
                 "favorites_count",
                 "feed_configured",
                 "feedback_configured",
+                "has_previous",
                 "keywords",
                 "last_changed",
                 "liked",
@@ -231,6 +254,7 @@ mod tests {
                 "update",
                 "update_error",
                 "version",
+                "whats_new",
             ]
         );
         assert_eq!(state["current"]["id"], json!("wp-cur"));
@@ -240,6 +264,7 @@ mod tests {
             .as_str()
             .unwrap()
             .starts_with("data:image/jpeg;base64,"));
+        assert_eq!(state["has_previous"], json!(false));
         assert_eq!(state["queue_count"], json!(10));
         assert_eq!(state["queue_size"], json!(15));
         assert_eq!(state["queue"].as_array().unwrap().len(), 8, "max 8 thumbs");
@@ -259,7 +284,11 @@ mod tests {
         assert_eq!(state["next_eligible"], json!("23 Dec, 15:00"));
         assert_eq!(state["feed_configured"], json!(false));
         assert_eq!(state["version"], json!("0.1.0"));
-        assert_eq!(state["update"], json!({"version": "0.2.0", "notes": ""}));
+        assert_eq!(
+            state["update"],
+            json!({"version": "0.2.0", "notes": "", "notes_categories": []})
+        );
+        assert_eq!(state["whats_new"], Value::Null);
         assert_eq!(state["update_error"], Value::Null);
         assert_eq!(state["rollback_available"], json!(false));
     }

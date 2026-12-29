@@ -72,6 +72,12 @@ pub fn dispatch(action: TrayAction, deps: &DispatchDeps, rng: &mut impl Rng) -> 
                 )
             }
         }
+        TrayAction::Previous => {
+            let outcome = actions::previous(ctx);
+            let mut result = DispatchOutcome::new(outcome.ok, outcome.message);
+            result.refill_needed = outcome.refill_needed;
+            result
+        }
         TrayAction::Like => {
             // Feedback only: no save, no pause, rotation continues.
             let outcome = actions::like(ctx);

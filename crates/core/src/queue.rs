@@ -11,8 +11,8 @@
 
 use crate::config::Config;
 use crate::data::{
-    load_blocklist, load_current, load_feedback_history, load_history, load_queue, save_feed_state,
-    save_queue,
+    load_blocklist, load_current, load_feedback_history, load_history, load_previous, load_queue,
+    save_feed_state, save_queue,
 };
 use crate::feed::{candidate_key, fetch_feed_full, rank_candidates};
 use crate::http::{HttpClient, MAX_DOWNLOAD_BYTES, MIN_IMAGE_BYTES, USER_AGENT};
@@ -63,7 +63,15 @@ pub fn trim_queue(paths: &AppPaths, cfg: &Config) -> Vec<QueueItem> {
         || (!queue.is_empty() && max_bytes > 0 && queue_bytes(paths, &queue) > max_bytes)
     {
         let oldest = queue.remove(0);
-        let _ = std::fs::remove_file(paths.queue_dir().join(&oldest.file));
+        // Never delete the file the current/previous wallpaper is
+        // using, even if a queued copy shares its name.
+        let protected = [load_current(paths), load_previous(paths)]
+            .into_iter()
+            .flatten()
+            .any(|c| c.file == oldest.file);
+        if !protected {
+            let _ = std::fs::remove_file(paths.queue_dir().join(&oldest.file));
+        }
         changed = true;
     }
     if changed {
