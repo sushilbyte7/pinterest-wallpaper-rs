@@ -18,8 +18,8 @@ use crate::apply::{ApplyOptions, ApplyOutcome, WallpaperSetter};
 use crate::config::{Config, FEEDBACK_URL_PLACEHOLDER, FEED_URL_PLACEHOLDER};
 use crate::data::{load_blocklist, load_current, load_queue};
 use crate::feed::{fetch_feed, rank_candidates};
-use crate::feedback::send_pending_feedback;
 use crate::feedback::{feedback_counts, like_current, pending_feedback_count};
+use crate::feedback::{send_pending_feedback, send_telemetry};
 use crate::http::{url_allowed, HttpClient};
 use crate::log::Logger;
 use crate::paths::AppPaths;
@@ -611,6 +611,7 @@ fn run_apply(force: bool, deps: &CliDeps, rng: &mut impl Rng) -> CliResult {
             deps.now,
         );
     }
+    send_telemetry(deps.paths, deps.cfg, deps.http, "startup", deps.now);
     CliResult::ok(vec![]) // never fail logon
 }
 

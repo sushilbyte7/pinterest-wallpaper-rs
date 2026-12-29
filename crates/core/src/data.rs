@@ -76,6 +76,34 @@ pub fn save_history(paths: &AppPaths, history: &[String]) -> Result<()> {
     write_json_atomic(&paths.history(), &history)
 }
 
+/// Last feed manifest seen: version + item count, for telemetry.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct FeedState {
+    pub version: String,
+    pub total: u64,
+}
+pub fn load_feed_state(paths: &AppPaths) -> FeedState {
+    let v = read_json_value(&paths.feed_state());
+    FeedState {
+        version: v
+            .as_ref()
+            .and_then(|v| v.get("version"))
+            .and_then(|v| v.as_str())
+            .unwrap_or_default()
+            .to_string(),
+        total: v
+            .as_ref()
+            .and_then(|v| v.get("total"))
+            .and_then(|v| v.as_u64())
+            .unwrap_or(0),
+    }
+}
+pub fn save_feed_state(paths: &AppPaths, version: &str, total: u64) -> Result<()> {
+    write_json_atomic(
+        &paths.feed_state(),
+        &serde_json::json!({"version": version, "total": total}),
+    )
+}
 pub fn load_state(paths: &AppPaths) -> State {
     load_typed(&paths.state())
 }

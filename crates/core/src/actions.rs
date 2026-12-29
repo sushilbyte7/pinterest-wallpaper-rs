@@ -11,12 +11,12 @@ use crate::apply::{
 use crate::config::Config;
 use crate::data::{load_blocklist, load_current, load_queue, save_blocklist, save_queue};
 use crate::feed::{candidate_key, safe_slug};
-use crate::feedback::{like_current, record_feedback};
+use crate::feedback::{like_current, record_feedback, send_telemetry};
 use crate::http::HttpClient;
 use crate::lock;
 use crate::models::Verdict;
 use crate::paths::AppPaths;
-use crate::queue::{refill_needed, refill_one_sync, RefillGate, Sleeper};
+use crate::queue::{refill_needed, refill_one_sync, refill_reuse_one, RefillGate, Sleeper};
 use chrono::{DateTime, FixedOffset};
 use rand::Rng;
 use std::path::PathBuf;
@@ -40,6 +40,8 @@ pub struct ActionOutcome {
     /// Queue dropped below threshold: caller should start a
     /// single-flight background refill.
     pub refill_needed: bool,
+    /// A previously used wallpaper was reused (pack exhausted).
+    pub reused: bool,
 }
 
 impl ActionOutcome {
@@ -48,6 +50,7 @@ impl ActionOutcome {
             ok,
             message: message.into(),
             refill_needed: false,
+            reused: false,
         }
     }
     fn with_refill(mut self, ctx: &ActionContext) -> Self {
@@ -63,6 +66,7 @@ pub fn change_now(ctx: &ActionContext, rng: &mut impl Rng) -> ActionOutcome {
     if is_paused(ctx.paths) {
         set_paused(ctx.paths, false, ctx.now);
     }
+    let mut reused = false;
     if load_queue(ctx.paths).is_empty() {
         refill_one_sync(
             ctx.paths,
@@ -73,8 +77,12 @@ pub fn change_now(ctx: &ActionContext, rng: &mut impl Rng) -> ActionOutcome {
             ctx.gate,
             ctx.now,
         );
+        if load_queue(ctx.paths).is_empty() {
+            // Pack exhausted / nothing new: reuse an earlier one.
+            reused = refill_reuse_one(ctx.paths, ctx.cfg, ctx.http, rng, ctx.sleeper, ctx.now) > 0;
+        }
     }
-    match apply_next(
+    let outcome = match apply_next(
         ctx.paths,
         ctx.cfg,
         ctx.setter,
@@ -82,7 +90,14 @@ pub fn change_now(ctx: &ActionContext, rng: &mut impl Rng) -> ActionOutcome {
         ctx.now,
     ) {
         ApplyOutcome::Changed { .. } => {
-            ActionOutcome::new(true, "Wallpaper changed.").with_refill(ctx)
+            let msg = if reused {
+                "Reusing an earlier wallpaper until the next pack arrives."
+            } else {
+                "Wallpaper changed."
+            };
+            let mut out = ActionOutcome::new(true, msg).with_refill(ctx);
+            out.reused = reused;
+            out
         }
         ApplyOutcome::QueueEmpty => ActionOutcome::new(
             false,
@@ -93,7 +108,9 @@ pub fn change_now(ctx: &ActionContext, rng: &mut impl Rng) -> ActionOutcome {
             ActionOutcome::new(false, "Could not set the wallpaper. Current one kept.")
         }
         _ => ActionOutcome::new(false, "Wallpaper was not changed."),
-    }
+    };
+    send_telemetry(ctx.paths, ctx.cfg, ctx.http, "change", ctx.now);
+    outcome
 }
 
 /// "I Like This Wallpaper": feedback only.
@@ -217,6 +234,7 @@ pub fn not_for_me(ctx: &ActionContext, rng: &mut impl Rng) -> ActionOutcome {
     if is_paused(ctx.paths) {
         set_paused(ctx.paths, false, ctx.now);
     }
+    let mut reused = false;
     let changed = apply_next(
         ctx.paths,
         ctx.cfg,
@@ -241,9 +259,29 @@ pub fn not_for_me(ctx: &ActionContext, rng: &mut impl Rng) -> ActionOutcome {
                 ApplyOptions::manual(),
                 ctx.now,
             )
-            .changed());
+            .changed())
+        || {
+            reused = refill_reuse_one(ctx.paths, ctx.cfg, ctx.http, rng, ctx.sleeper, ctx.now) > 0;
+            reused
+                && apply_next(
+                    ctx.paths,
+                    ctx.cfg,
+                    ctx.setter,
+                    ApplyOptions::manual(),
+                    ctx.now,
+                )
+                .changed()
+        };
+    send_telemetry(ctx.paths, ctx.cfg, ctx.http, "change", ctx.now);
     if changed {
-        ActionOutcome::new(true, "Blocked. Here is a different wallpaper.").with_refill(ctx)
+        let msg = if reused {
+            "Blocked. Reusing an earlier wallpaper until the next pack arrives."
+        } else {
+            "Blocked. Here is a different wallpaper."
+        };
+        let mut out = ActionOutcome::new(true, msg).with_refill(ctx);
+        out.reused = reused;
+        out
     } else {
         ActionOutcome::new(
             false,

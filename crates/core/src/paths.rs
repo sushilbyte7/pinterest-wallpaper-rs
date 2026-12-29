@@ -47,6 +47,9 @@ impl AppPaths {
     pub fn feedback_history(&self) -> PathBuf {
         self.data_dir().join("feedback-history.json")
     }
+    pub fn feed_state(&self) -> PathBuf {
+        self.data_dir().join("feed-state.json")
+    }
     pub fn update_state(&self) -> PathBuf {
         self.data_dir().join("update-state.json")
     }

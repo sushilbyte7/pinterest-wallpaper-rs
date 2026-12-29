@@ -165,12 +165,17 @@ pub fn parse_feed(payload: &Value, base_url: &str) -> Vec<Candidate> {
 /// when unconfigured, non-HTTPS, offline, oversized or corrupt -
 /// the local queue keeps working regardless (placeholder-safe).
 pub fn fetch_feed(cfg: &Config, http: &dyn HttpClient) -> Vec<Candidate> {
+    fetch_feed_full(cfg, http).2
+}
+
+/// Like fetch_feed, also returns manifest version + item count.
+pub fn fetch_feed_full(cfg: &Config, http: &dyn HttpClient) -> (String, u64, Vec<Candidate>) {
     if !cfg.feed_is_configured() {
-        return Vec::new();
+        return (String::new(), 0, Vec::new());
     }
     let url = cfg.feed_url.trim();
     if !url_allowed(url) {
-        return Vec::new();
+        return (String::new(), 0, Vec::new());
     }
     let headers = vec![
         ("User-Agent".to_string(), USER_AGENT.to_string()),
@@ -178,17 +183,24 @@ pub fn fetch_feed(cfg: &Config, http: &dyn HttpClient) -> Vec<Candidate> {
     ];
     let response = match http.get(url, &headers, MAX_MANIFEST_BYTES, Duration::from_secs(30)) {
         Ok(r) if r.is_success() => r,
-        _ => return Vec::new(),
+        _ => return (String::new(), 0, Vec::new()),
     };
     if response.body.len() > MAX_MANIFEST_BYTES {
-        return Vec::new();
+        return (String::new(), 0, Vec::new());
     }
     let text = String::from_utf8_lossy(&response.body);
     let text = text.strip_prefix('\u{feff}').unwrap_or(&text);
     let Ok(payload) = serde_json::from_str::<Value>(text) else {
-        return Vec::new();
+        return (String::new(), 0, Vec::new());
     };
-    parse_feed(&payload, url)
+    let version = payload
+        .get("version")
+        .and_then(|v| v.as_str())
+        .unwrap_or_default()
+        .to_string();
+    let candidates = parse_feed(&payload, url);
+    let total = candidates.len() as u64;
+    (version, total, candidates)
 }
 
 /// Best-first size tiers; originals are often < 1920 wide, so prefer

@@ -12,8 +12,8 @@
 
 use crate::config::Config;
 use crate::data::{
-    load_current, load_feedback_history, load_feedback_queue, save_feedback_history,
-    save_feedback_queue,
+    load_current, load_feed_state, load_feedback_history, load_feedback_queue, load_history,
+    load_queue, save_feedback_history, save_feedback_queue,
 };
 use crate::http::{url_allowed, HttpClient, USER_AGENT};
 use crate::lock;
@@ -204,6 +204,53 @@ pub fn feedback_payload(entry: &FeedbackEntry) -> Value {
         },
         "ts": entry.ts,
     })
+}
+
+/// Queue telemetry payload: how much is left, so the curator can
+/// publish the next pack before the queue runs dry. No personal
+/// data: counts, feed version and current wallpaper id only.
+pub fn telemetry_payload(
+    paths: &AppPaths,
+    cfg: &Config,
+    event: &str,
+    now: DateTime<FixedOffset>,
+) -> Value {
+    let feed = load_feed_state(paths);
+    json!({
+        "type": "telemetry",
+        "event": event,
+        "queue_count": load_queue(paths).len(),
+        "queue_size": cfg.queue_size,
+        "feed_version": feed.version,
+        "feed_total": feed.total,
+        "used_count": load_history(paths).len(),
+        "current_id": load_current(paths).map(|c| c.id).unwrap_or_default(),
+        "ts": now.to_rfc3339_opts(chrono::SecondsFormat::Secs, false),
+    })
+}
+
+/// Best-effort telemetry POST on the feedback channel. Never queued
+/// (stale counts are useless), never blocks or fails the caller.
+pub fn send_telemetry(
+    paths: &AppPaths,
+    cfg: &Config,
+    http: &dyn HttpClient,
+    event: &str,
+    now: DateTime<FixedOffset>,
+) -> bool {
+    if !cfg.feedback_is_configured() || !url_allowed(cfg.feedback_url.trim()) {
+        return false;
+    }
+    let mut headers = vec![("User-Agent".to_string(), USER_AGENT.to_string())];
+    let key = cfg.feedback_key.trim();
+    if !key.is_empty() {
+        headers.push(("X-Feedback-Key".to_string(), key.to_string()));
+    }
+    let body = telemetry_payload(paths, cfg, event, now).to_string();
+    matches!(
+        http.post_json(cfg.feedback_url.trim(), &headers, body.as_bytes(), Duration::from_secs(10)),
+        Ok(r) if r.is_success()
+    )
 }
 
 /// Backoff after `attempts` failed sends: 60s doubled per attempt,
@@ -552,6 +599,35 @@ mod tests {
         assert_eq!(send_pending_feedback(&paths, &cfg, &http, 100.0, true), 0);
         assert!(http.requests.borrow().is_empty());
         assert_eq!(pending_feedback_count(&paths), 1, "stays queued");
+    }
+
+    #[test]
+    fn telemetry_payload_and_send() {
+        let (_tmp, paths) = setup_current();
+        crate::data::save_feed_state(&paths, "2026-12-29-pack-003", 30).unwrap();
+        crate::data::save_history(&paths, &["a".into(), "b".into()]).unwrap();
+        let cfg = cfg_feedback();
+        let payload = telemetry_payload(&paths, &cfg, "startup", now());
+        assert_eq!(payload["type"], "telemetry");
+        assert_eq!(payload["event"], "startup");
+        assert_eq!(payload["queue_count"], 0);
+        assert_eq!(payload["feed_version"], "2026-12-29-pack-003");
+        assert_eq!(payload["feed_total"], 30);
+        assert_eq!(payload["used_count"], 2);
+        assert_eq!(payload["current_id"], "wp-a");
+        let http = FakePost::default();
+        assert!(send_telemetry(&paths, &cfg, &http, "change", now()));
+        assert_eq!(http.requests.borrow().len(), 1);
+        // Unconfigured: no network.
+        let http2 = FakePost::default();
+        assert!(!send_telemetry(
+            &paths,
+            &Config::default(),
+            &http2,
+            "change",
+            now()
+        ));
+        assert!(http2.requests.borrow().is_empty());
     }
 
     #[test]

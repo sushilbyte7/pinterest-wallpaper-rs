@@ -180,6 +180,7 @@ fn refill_flushes_pending_feedback() {
         0,
         "feedback sent during refill"
     );
-    assert_eq!(http.posts.borrow().len(), 1);
+    assert_eq!(http.posts.borrow().len(), 2, "feedback + telemetry");
     assert!(http.posts.borrow()[0].contains("\"verdict\":\"like\""));
+    assert!(http.posts.borrow()[1].contains("\"type\":\"telemetry\""));
 }

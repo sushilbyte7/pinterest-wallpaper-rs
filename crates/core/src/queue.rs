@@ -10,12 +10,16 @@
 //! it enters the queue. Unconfigured feed = safe no-op.
 
 use crate::config::Config;
-use crate::data::{load_blocklist, load_current, load_history, load_queue, save_queue};
-use crate::feed::{candidate_key, fetch_feed, rank_candidates};
+use crate::data::{
+    load_blocklist, load_current, load_feedback_history, load_history, load_queue, save_feed_state,
+    save_queue,
+};
+use crate::feed::{candidate_key, fetch_feed_full, rank_candidates};
 use crate::http::{HttpClient, MAX_DOWNLOAD_BYTES, MIN_IMAGE_BYTES, USER_AGENT};
 use crate::image_ops::{average_luminance, verify_and_convert_bytes};
 use crate::lock;
 use crate::models::QueueItem;
+use crate::models::Verdict;
 use crate::paths::AppPaths;
 use chrono::{DateTime, FixedOffset};
 use rand::Rng;
@@ -100,6 +104,36 @@ pub fn refill(
     limit: Option<u64>,
     now: DateTime<FixedOffset>,
 ) -> usize {
+    let added = refill_inner(paths, cfg, http, rng, sleeper, limit, now, false);
+    crate::feedback::send_telemetry(paths, cfg, http, "refill", now);
+    added
+}
+
+/// Empty-queue fallback: re-download ONE previously used wallpaper
+/// from the feed (history allowed; blocklisted/disliked/current/
+/// queued still excluded, shuffled). Never a dead end while the
+/// feed is reachable. Returns count added (0 or 1).
+pub fn refill_reuse_one(
+    paths: &AppPaths,
+    cfg: &Config,
+    http: &dyn HttpClient,
+    rng: &mut impl Rng,
+    sleeper: Sleeper,
+    now: DateTime<FixedOffset>,
+) -> usize {
+    refill_inner(paths, cfg, http, rng, sleeper, Some(1), now, true)
+}
+
+fn refill_inner(
+    paths: &AppPaths,
+    cfg: &Config,
+    http: &dyn HttpClient,
+    rng: &mut impl Rng,
+    sleeper: Sleeper,
+    limit: Option<u64>,
+    now: DateTime<FixedOffset>,
+    reuse: bool,
+) -> usize {
     if paths.ensure_dirs().is_err() {
         return 0;
     }
@@ -128,7 +162,16 @@ pub fn refill(
 
     let blocked = load_blocklist(paths);
     let mut exclude: HashSet<String> = HashSet::new();
-    exclude.extend(load_history(paths));
+    if reuse {
+        // Previously used is fine; disliked never comes back.
+        for entry in load_feedback_history(paths) {
+            if entry.verdict == Some(Verdict::Dislike) && !entry.id.is_empty() {
+                exclude.insert(entry.id);
+            }
+        }
+    } else {
+        exclude.extend(load_history(paths));
+    }
     for item in &queue {
         exclude.insert(item.key.clone());
         exclude.insert(item.id.clone());
@@ -147,7 +190,10 @@ pub fn refill(
         }
     }
 
-    let pool = fetch_feed(cfg, http);
+    let (feed_version, feed_total, pool) = fetch_feed_full(cfg, http);
+    if !feed_version.is_empty() {
+        let _ = save_feed_state(paths, &feed_version, feed_total);
+    }
     if pool.is_empty() {
         return 0;
     }
@@ -766,6 +812,46 @@ mod tests {
             0
         );
         assert!(http.calls.borrow().is_empty());
+    }
+
+    #[test]
+    fn refill_reuse_one_allows_history_excludes_disliked() {
+        let (_tmp, paths) = setup();
+        save_history(&paths, &["old1".into(), "old2".into()]).unwrap();
+        crate::data::save_feedback_history(
+            &paths,
+            &[crate::models::FeedbackEntry {
+                id: "old2".into(),
+                verdict: Some(Verdict::Dislike),
+                ..Default::default()
+            }],
+        )
+        .unwrap();
+        let mut http = FakeHttp::new();
+        http.ok(
+            FEED,
+            manifest(&[("old1", 1920, 1080), ("old2", 1920, 1080)]),
+        );
+        http.ok(
+            "https://img.example.invalid/old1.jpg",
+            jpeg_bytes(1920, 1080, 6),
+        );
+        http.ok(
+            "https://img.example.invalid/old2.jpg",
+            jpeg_bytes(1920, 1080, 7),
+        );
+        let mut rng = StdRng::seed_from_u64(1);
+        // Normal refill: nothing new.
+        assert_eq!(
+            refill(&paths, &cfg(), &http, &mut rng, &no_sleep(), None, now()),
+            0
+        );
+        // Reuse: old1 comes back, disliked old2 never.
+        assert_eq!(
+            refill_reuse_one(&paths, &cfg(), &http, &mut rng, &no_sleep(), now()),
+            1
+        );
+        assert_eq!(load_queue(&paths)[0].id, "old1");
     }
 
     #[test]

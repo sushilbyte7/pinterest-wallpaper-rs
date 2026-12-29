@@ -56,7 +56,12 @@ pub fn dispatch(action: TrayAction, deps: &DispatchDeps, rng: &mut impl Rng) -> 
             // change_now un-pauses and fetches on empty queue first.
             let outcome = actions::change_now(ctx, rng);
             if outcome.ok {
-                let mut result = DispatchOutcome::new(true, "New wallpaper set.");
+                let msg = if outcome.reused {
+                    "Reusing an earlier wallpaper until the next pack arrives."
+                } else {
+                    "New wallpaper set."
+                };
+                let mut result = DispatchOutcome::new(true, msg);
                 result.refill_needed = outcome.refill_needed;
                 result
             } else {
@@ -109,11 +114,12 @@ pub fn dispatch(action: TrayAction, deps: &DispatchDeps, rng: &mut impl Rng) -> 
         TrayAction::NotForMe => {
             let outcome = actions::not_for_me(ctx, rng);
             let mut result = if outcome.ok {
-                DispatchOutcome::new(
-                    true,
-                    "Blocked. That wallpaper will never come back. \
-                     Muse noted the dislike.",
-                )
+                let msg = if outcome.reused {
+                    "Blocked. Reusing an earlier wallpaper until the next pack arrives."
+                } else {
+                    "Blocked. That wallpaper will never come back. Muse noted the dislike."
+                };
+                DispatchOutcome::new(true, msg)
             } else {
                 DispatchOutcome::new(
                     false,
